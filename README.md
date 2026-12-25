@@ -17,7 +17,8 @@
 
 ### 1. SillyDroid（安卓手机）/ PC 官方 SillyTavern（推荐）
 1. 在酒馆顶部点 **扩展（Extensions）→ 安装扩展（Install extension）**。
-2. 粘贴本插件的 GitHub 仓库地址，点击安装并刷新/重启酒馆即可。
+2. 粘贴仓库地址：`https://github.com/1066952783-coder/chalukou`
+3. 点击安装并完全重启酒馆即可。
 
 ### 2. 手动安装（本地文件夹）
 将整个 `chalukou` 文件夹放入酒馆扩展目录并完全重启酒馆：
