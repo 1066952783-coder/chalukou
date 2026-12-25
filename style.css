@@ -1,0 +1,1070 @@
+/* ==========================================================================
+ * 岔路口 (Chalukou) v1.0.0 · 严格作用域隔离与 60fps 真机顺滑样式表
+ * - 100% 作用域限定于 #clk-root 及极轻量 .clk-mes-* 节点，绝不污染酒馆全局或 Claude Web 美化
+ * - 拖拽与动画仅驱动 transform / opacity，真机丝滑模式零滚动重绘开销
+ * ========================================================================== */
+
+#clk-root {
+  --clk-bg: #F7F4EE;
+  --clk-bg2: #EFEAE0;
+  --clk-card: #FFFFFF;
+  --clk-card-u: #F4ECE1;
+  --clk-surface: rgba(252, 249, 244, 0.96);
+  --clk-surface-hi: rgba(255, 255, 255, 0.98);
+  --clk-tx: #24201D;
+  --clk-tx2: #7A7065;
+  --clk-bd: rgba(60, 45, 30, 0.11);
+  --clk-rim: rgba(255, 255, 255, 0.92);
+  --clk-ac: #C76D55;
+  --clk-ac2: #D49B58;
+  --clk-ac-fg: #FFFDF9;
+  --clk-ac-soft: rgba(199, 109, 85, 0.13);
+  --clk-shadow: 0 12px 32px -6px rgba(38, 28, 18, 0.16), 0 1px 0 rgba(255, 255, 255, 0.88) inset;
+  --clk-shadow-sm: 0 3px 12px -2px rgba(38, 28, 18, 0.08);
+  --clk-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --clk-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif;
+
+  position: fixed;
+  inset: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  z-index: 2000010;
+  pointer-events: none;
+  isolation: isolate;
+  font-family: var(--clk-font);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--clk-tx);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 2. 冰晶琉璃 Crystal Frost */
+#clk-root[data-theme="crystal"] {
+  --clk-bg: #F1F5FC;
+  --clk-bg2: #E4ECF8;
+  --clk-card: #FFFFFF;
+  --clk-card-u: #E8F0FD;
+  --clk-surface: rgba(246, 249, 255, 0.96);
+  --clk-surface-hi: rgba(255, 255, 255, 0.98);
+  --clk-tx: #1C2333;
+  --clk-tx2: #68758E;
+  --clk-bd: rgba(45, 68, 120, 0.11);
+  --clk-rim: rgba(255, 255, 255, 0.95);
+  --clk-ac: #5372D9;
+  --clk-ac2: #7A95EC;
+  --clk-ac-fg: #FFFFFF;
+  --clk-ac-soft: rgba(83, 114, 217, 0.13);
+  --clk-shadow: 0 14px 34px -6px rgba(28, 46, 92, 0.16), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+}
+
+/* 3. 樱雾信笺 Sakura Letter */
+#clk-root[data-theme="sakura"] {
+  --clk-bg: #FCF5F7;
+  --clk-bg2: #F6E9EE;
+  --clk-card: #FFFFFF;
+  --clk-card-u: #F9EBF0;
+  --clk-surface: rgba(253, 248, 250, 0.96);
+  --clk-surface-hi: rgba(255, 253, 254, 0.98);
+  --clk-tx: #2E1F26;
+  --clk-tx2: #866C78;
+  --clk-bd: rgba(120, 55, 80, 0.11);
+  --clk-rim: rgba(255, 255, 255, 0.94);
+  --clk-ac: #C86B85;
+  --clk-ac2: #DF96A8;
+  --clk-ac-fg: #FFFFFF;
+  --clk-ac-soft: rgba(200, 107, 133, 0.13);
+}
+
+/* 4. 星穹暗璃 Moonlit Glass Dark */
+#clk-root[data-theme="moonlit"] {
+  --clk-bg: #111622;
+  --clk-bg2: #181F30;
+  --clk-card: #1C2438;
+  --clk-card-u: #25314D;
+  --clk-surface: rgba(20, 26, 40, 0.96);
+  --clk-surface-hi: rgba(25, 32, 49, 0.98);
+  --clk-tx: #ECF0FA;
+  --clk-tx2: #909CB8;
+  --clk-bd: rgba(255, 255, 255, 0.11);
+  --clk-rim: rgba(255, 255, 255, 0.13);
+  --clk-ac: #7A9BFF;
+  --clk-ac2: #9EB7FF;
+  --clk-ac-fg: #0D1322;
+  --clk-ac-soft: rgba(122, 155, 255, 0.17);
+  --clk-shadow: 0 16px 38px -6px rgba(0, 0, 0, 0.58), 0 1px 0 rgba(255, 255, 255, 0.11) inset;
+  --clk-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+/* 5. 跟随酒馆原生美化主题 Follow Tavern SmartTheme */
+#clk-root[data-theme="tavern"] {
+  --clk-bg: var(--SmartThemeBlurTintColor, #191b22);
+  --clk-bg2: color-mix(in srgb, var(--SmartThemeBlurTintColor, #191b22) 85%, var(--SmartThemeBodyColor, #e8e8e8));
+  --clk-card: color-mix(in srgb, var(--SmartThemeBlurTintColor, #20232c) 92%, var(--SmartThemeBodyColor, #ffffff));
+  --clk-card-u: color-mix(in srgb, var(--SmartThemeQuoteColor, #7a9bff) 16%, var(--SmartThemeBlurTintColor, #20232c));
+  --clk-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1c1f28) 95%, transparent);
+  --clk-surface-hi: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222631) 97%, transparent);
+  --clk-tx: var(--SmartThemeBodyColor, #ECEEF4);
+  --clk-tx2: color-mix(in srgb, var(--SmartThemeBodyColor, #ECEEF4) 64%, transparent);
+  --clk-bd: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
+  --clk-rim: color-mix(in srgb, var(--SmartThemeBodyColor, #ffffff) 14%, transparent);
+  --clk-ac: var(--SmartThemeQuoteColor, #D48C70);
+  --clk-ac2: var(--SmartThemeEmColor, #E0B079);
+  --clk-ac-fg: #FFFFFF;
+  --clk-ac-soft: color-mix(in srgb, var(--SmartThemeQuoteColor, #D48C70) 18%, transparent);
+}
+
+/* 防御 Claude Web / 酒馆全局样式渗透 */
+#clk-root *,
+#clk-root *::before,
+#clk-root *::after {
+  box-sizing: border-box;
+}
+#clk-root button,
+#clk-root input,
+#clk-root select,
+#clk-root textarea {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  margin: 0;
+  min-height: 0;
+  min-width: 0;
+  text-shadow: none;
+  background-image: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+#clk-root button {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+#clk-root img {
+  display: block;
+  max-width: none;
+  border: none;
+  margin: 0;
+}
+
+/* 当酒馆原生抽屉/弹窗或手机软键盘打开时，浮窗自动柔和退避 */
+#clk-root.clk-yield .clk-trigger,
+#clk-root.clk-yield .clk-hud,
+#clk-root.clk-yield .clk-island,
+#clk-root.clk-yield .clk-notify {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.clk-serif {
+  font-family: var(--clk-serif);
+  letter-spacing: 0.01em;
+}
+.clk-av {
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--clk-bg2);
+}
+
+/* ==========================================================================
+ * 1. 全新设计「微光书签签条 & 立绘琉璃珠」触发器（彻底解决传统悬浮球呆板丑陋问题）
+ * - 贴边时自动收成一枚温润半隐的「微光书签签条」，绝不挡阅读视线
+ * - 拖离边缘或展开时化作镶嵌真实角色立绘与星芒金环的「琉璃徽章」
+ * - 全程仅用 translate3d 硬件加速定位，真机 60/120fps 零布局重排
+ * ========================================================================== */
+.clk-trigger {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2000015;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  will-change: transform;
+  contain: layout style;
+  transition: opacity 0.2s ease;
+}
+.clk-trigger.clk-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 内部视觉壳：贴右缘书签态 / 贴左缘书签态 / 自由琉璃圆章态 */
+.clk-trig-shell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  background: var(--clk-surface-hi);
+  border: 1px solid var(--clk-bd);
+  box-shadow: var(--clk-shadow);
+  color: var(--clk-tx);
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15), border-color 0.18s, border-radius 0.2s, padding 0.2s;
+}
+.clk-trigger:active .clk-trig-shell {
+  transform: scale(0.94);
+}
+/* 贴右缘时：右侧平齐如书签夹在书页边，微缩半隐 */
+.clk-trigger.dock-right .clk-trig-shell {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: none;
+  padding-right: 9px;
+}
+/* 贴左缘时：左侧平齐如书签 */
+.clk-trigger.dock-left .clk-trig-shell {
+  flex-direction: row-reverse;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: none;
+  padding-left: 9px;
+  padding-right: 5px;
+}
+
+.clk-trig-gem {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  padding: 1.5px;
+  background: linear-gradient(135deg, var(--clk-ac), var(--clk-ac2));
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.clk-trig-gem img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--clk-card);
+}
+.clk-trig-gem .clk-gem-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--clk-card);
+  color: var(--clk-ac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.clk-trig-spark {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--clk-card);
+  border: 1px solid var(--clk-bd);
+  color: var(--clk-ac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.clk-trig-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 72px;
+}
+.clk-trig-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clk-trig-sub {
+  font-size: 10.5px;
+  color: var(--clk-tx2);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+/* 极简纯珠模式下隐藏文字只留精致琉璃立绘珠 */
+.clk-trigger.compact-gem .clk-trig-meta {
+  display: none;
+}
+.clk-trigger.compact-gem .clk-trig-shell {
+  padding: 4px;
+  height: 40px;
+}
+
+/* ==========================================================================
+ * 2. 顶部「灵动并行胶囊条」与后台新回复提醒
+ * ========================================================================== */
+.clk-island {
+  position: fixed;
+  left: 50%;
+  top: 52px;
+  transform: translate3d(-50%, 0, 0);
+  max-width: min(94vw, 560px);
+  z-index: 2000014;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--clk-surface-hi);
+  border: 1px solid var(--clk-bd);
+  box-shadow: var(--clk-shadow);
+  overflow-x: auto;
+  white-space: nowrap;
+  contain: layout style;
+  transition: opacity 0.2s ease, transform 0.22s ease;
+}
+.clk-island::-webkit-scrollbar {
+  display: none;
+}
+.clk-island.clk-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-50%, -10px, 0);
+}
+.clk-isl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px 0 5px !important;
+  border-radius: 999px !important;
+  background: var(--clk-bg) !important;
+  border: 1px solid var(--clk-bd) !important;
+  font-size: 12px;
+  color: var(--clk-tx2) !important;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.clk-isl-pill:hover:not(:disabled) {
+  border-color: var(--clk-ac) !important;
+  color: var(--clk-tx) !important;
+}
+.clk-isl-pill.on {
+  background: var(--clk-ac) !important;
+  border-color: var(--clk-ac) !important;
+  color: var(--clk-ac-fg) !important;
+  font-weight: 600;
+}
+.clk-isl-pill:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.clk-isl-iconbtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50% !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--clk-bg) !important;
+  border: 1px solid var(--clk-bd) !important;
+  color: var(--clk-tx2) !important;
+  flex-shrink: 0;
+}
+.clk-isl-iconbtn:hover:not(:disabled) {
+  border-color: var(--clk-ac) !important;
+  color: var(--clk-ac) !important;
+}
+.clk-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--clk-ac);
+  animation: clkPulse 1.2s ease-in-out infinite;
+}
+@keyframes clkPulse {
+  0%, 100% { transform: scale(0.85); opacity: 0.45; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
+
+.clk-notify {
+  position: fixed;
+  left: 50%;
+  top: 90px;
+  transform: translate3d(-50%, -8px, 0);
+  width: min(92vw, 390px);
+  z-index: 2000025;
+  pointer-events: none;
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 16px;
+  background: var(--clk-surface-hi);
+  border: 1px solid var(--clk-ac);
+  box-shadow: var(--clk-shadow);
+  transition: opacity 0.2s ease, transform 0.22s ease;
+}
+.clk-notify.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0);
+}
+
+/* ==========================================================================
+ * 3. 常驻手账小悬浮窗（Mini HUD）
+ * ========================================================================== */
+.clk-hud {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 242px;
+  z-index: 2000020;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--clk-surface-hi);
+  border: 1px solid var(--clk-bd);
+  border-radius: 20px;
+  box-shadow: var(--clk-shadow);
+  overflow: hidden;
+  will-change: transform, opacity;
+  contain: layout style;
+  transition: opacity 0.18s ease, width 0.18s ease;
+}
+.clk-hud.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.clk-hud.folded {
+  width: 196px;
+  border-radius: 999px;
+}
+.clk-hud-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--clk-bd);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.clk-hud.folded .clk-hud-bar {
+  border-bottom: none;
+  padding: 6px 10px;
+}
+.clk-hud-body {
+  padding: 8px 9px 9px;
+}
+.clk-hud.folded .clk-hud-body {
+  display: none;
+}
+.clk-ibtn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--clk-tx2) !important;
+  flex-shrink: 0;
+}
+.clk-ibtn:hover {
+  background: var(--clk-bg2) !important;
+  color: var(--clk-tx) !important;
+}
+.clk-hud-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.clk-hud-act {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px !important;
+  border-radius: 12px !important;
+  background: var(--clk-card) !important;
+  border: 1px solid var(--clk-bd) !important;
+  font-size: 11.5px !important;
+  color: var(--clk-tx) !important;
+  transition: border-color 0.14s, background 0.14s;
+}
+.clk-hud-act:hover:not(:disabled) {
+  border-color: var(--clk-ac) !important;
+  color: var(--clk-ac) !important;
+}
+.clk-hud-act.pri {
+  background: var(--clk-ac) !important;
+  border-color: var(--clk-ac) !important;
+  color: var(--clk-ac-fg) !important;
+  font-weight: 600;
+}
+.clk-hud-act:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+/* ==========================================================================
+ * 4. 全景手账导演台（手机底部抽屉 & 电脑宽屏可拖拽侧窗自适应）
+ * ========================================================================== */
+.clk-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2000050;
+  background: rgba(16, 15, 20, 0.38);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+.clk-mask.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* 非低功耗时仅在静态遮罩上开轻度毛玻璃 */
+#clk-root:not([data-perf="lite"]) .clk-mask.open {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.clk-sheet {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  max-height: 85vh;
+  height: 620px;
+  z-index: 2000055;
+  background: var(--clk-bg);
+  border: 1px solid var(--clk-bd);
+  border-radius: 26px;
+  box-shadow: var(--clk-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 104%, 0);
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.22s ease;
+}
+.clk-sheet.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+}
+/* 电脑宽屏自适应为右侧精致悬浮工作台（不挡中间主聊天！） */
+@media (min-width: 960px) {
+  .clk-sheet {
+    left: auto;
+    right: 18px;
+    top: 62px;
+    bottom: 22px;
+    width: 410px;
+    height: auto;
+    max-height: none;
+    transform: translate3d(24px, 0, 0) scale(0.98);
+  }
+  .clk-sheet.open {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  .clk-mask.pc-transparent {
+    background: transparent;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    pointer-events: none !important;
+  }
+}
+
+.clk-sh-hd {
+  padding: 12px 15px 10px;
+  background: var(--clk-surface-hi);
+  border-bottom: 1px solid var(--clk-bd);
+  flex-shrink: 0;
+}
+.clk-seg {
+  display: flex;
+  gap: 3px;
+  background: var(--clk-bg2);
+  border-radius: 12px;
+  padding: 3px;
+}
+.clk-seg button {
+  flex: 1;
+  padding: 5px 6px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  color: var(--clk-tx2) !important;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.clk-seg button.on {
+  background: var(--clk-card) !important;
+  color: var(--clk-tx) !important;
+  font-weight: 600;
+  box-shadow: var(--clk-shadow-sm);
+}
+.clk-sh-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 22px;
+  overscroll-behavior: contain;
+}
+.clk-sh-body::-webkit-scrollbar {
+  width: 4px;
+}
+.clk-sh-body::-webkit-scrollbar-thumb {
+  background: var(--clk-bd);
+  border-radius: 4px;
+}
+
+/* 通用按钮、胶囊与输入框 */
+.clk-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 11px !important;
+  border-radius: 999px !important;
+  background: var(--clk-card) !important;
+  border: 1px solid var(--clk-bd) !important;
+  color: var(--clk-tx) !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+  box-shadow: var(--clk-shadow-sm);
+  transition: border-color 0.15s, transform 0.12s;
+}
+.clk-btn:hover:not(:disabled) {
+  border-color: var(--clk-ac) !important;
+  color: var(--clk-ac) !important;
+}
+.clk-btn.pri {
+  background: var(--clk-ac) !important;
+  border-color: var(--clk-ac) !important;
+  color: var(--clk-ac-fg) !important;
+  font-weight: 600;
+}
+.clk-btn.pri:hover:not(:disabled) {
+  color: var(--clk-ac-fg) !important;
+  filter: brightness(1.05);
+}
+.clk-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.clk-inp {
+  width: 100%;
+  padding: 7px 10px !important;
+  border-radius: 11px !important;
+  background: var(--clk-card) !important;
+  border: 1px solid var(--clk-bd) !important;
+  color: var(--clk-tx) !important;
+  font-size: 12.5px !important;
+  outline: none;
+}
+.clk-inp:focus {
+  border-color: var(--clk-ac) !important;
+}
+
+/* ==========================================================================
+ * 5. 拍立得「命运羁绊关系画板」
+ * ========================================================================== */
+.clk-board {
+  position: relative;
+  height: 246px;
+  border-radius: 20px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 50%, var(--clk-ac-soft), transparent 68%),
+    radial-gradient(var(--clk-bd) 1px, transparent 1px);
+  background-size: 100% 100%, 16px 16px;
+  background-color: var(--clk-card);
+  border: 1px solid var(--clk-bd);
+  box-shadow: var(--clk-shadow-sm);
+  user-select: none;
+  touch-action: none;
+}
+.clk-board-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 168px;
+  height: 168px;
+  margin: -84px 0 0 -84px;
+  border-radius: 50%;
+  border: 1px dashed var(--clk-bd);
+  pointer-events: none;
+}
+.clk-board svg.clk-threads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.clk-b-hero {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 4;
+  pointer-events: none;
+}
+.clk-b-hero-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  padding: 3px;
+  background: var(--clk-card);
+  border: 2px solid var(--clk-ac);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+.clk-b-hero-ring img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.clk-b-hero-nm {
+  margin-top: 4px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--clk-card);
+  border: 1px solid var(--clk-bd);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--clk-shadow-sm);
+}
+.clk-b-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 5;
+  cursor: grab;
+}
+.clk-b-medal {
+  width: 48px;
+  height: 48px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+}
+.clk-b-node.on .clk-b-medal {
+  transform: scale(1.13);
+}
+.clk-b-medal img,
+.clk-b-medal .clk-av-txt {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--clk-card);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.13);
+}
+.clk-av-txt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #fff;
+  font-size: 14px;
+}
+.clk-b-medal svg.clk-arc {
+  position: absolute;
+  inset: 0;
+  width: 48px;
+  height: 48px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.clk-b-deg {
+  position: absolute;
+  right: -5px;
+  top: -3px;
+  padding: 0 5px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 999px;
+  background: var(--clk-card);
+  border: 1px solid var(--clk-bd);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--clk-ac);
+}
+.clk-b-nm {
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--clk-surface-hi);
+  border: 1px solid var(--clk-bd);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.clk-b-node.on .clk-b-nm {
+  background: var(--clk-ac);
+  color: var(--clk-ac-fg);
+  border-color: var(--clk-ac);
+  font-weight: 600;
+}
+.clk-b-seal {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--clk-card);
+  border: 1px solid var(--clk-ac);
+  color: var(--clk-ac);
+  font-size: 11.5px;
+  font-weight: 700;
+  box-shadow: var(--clk-shadow-sm);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.clk-card {
+  background: var(--clk-card);
+  border: 1px solid var(--clk-bd);
+  border-radius: 17px;
+  padding: 11px 12px;
+  margin-bottom: 9px;
+  box-shadow: var(--clk-shadow-sm);
+}
+.clk-card.on {
+  border-color: var(--clk-ac);
+}
+.clk-quote {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--clk-bg);
+  border-left: 3px solid var(--clk-ac);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.clk-meter {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--clk-bg2);
+  overflow: hidden;
+}
+.clk-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+/* 世界书勾选条 */
+.clk-wb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 11px;
+  background: var(--clk-bg);
+  border: 1px solid var(--clk-bd);
+  margin-bottom: 5px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.clk-wb-row.on {
+  background: var(--clk-ac-soft);
+  border-color: var(--clk-ac);
+}
+.clk-wb-chk {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid var(--clk-tx2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.clk-wb-row.on .clk-wb-chk {
+  background: var(--clk-ac);
+  border-color: var(--clk-ac);
+  color: var(--clk-ac-fg);
+}
+
+/* 地铁树 */
+.clk-tree {
+  position: relative;
+  overflow: hidden;
+}
+.clk-tree svg.clk-lanes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.clk-trow {
+  display: flex;
+  position: relative;
+  margin-bottom: 8px;
+}
+.clk-tgut {
+  flex-shrink: 0;
+  position: relative;
+}
+.clk-tdot {
+  position: absolute;
+  top: 18px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2.5px solid var(--clk-bg);
+  box-sizing: content-box;
+  margin: -2.5px 0 0 -2.5px;
+  z-index: 2;
+}
+
+/* 弹窗（开岔路 / AI捏人设 / 命运分歧双书页抽卡） */
+.clk-dlg {
+  position: fixed;
+  inset: 0;
+  z-index: 2000070;
+  background: rgba(16, 15, 20, 0.44);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.clk-dlg.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.clk-dlg-box {
+  width: min(94vw, 440px);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: var(--clk-bg);
+  border: 1px solid var(--clk-bd);
+  border-radius: 24px;
+  padding: 16px;
+  box-shadow: var(--clk-shadow);
+  transform: translate3d(0, 12px, 0) scale(0.97);
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.clk-dlg.open .clk-dlg-box {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.clk-dlg-box.wide {
+  width: min(95vw, 680px);
+}
+.clk-fate-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+@media (min-width: 640px) {
+  .clk-fate-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.clk-toast {
+  position: fixed;
+  left: 50%;
+  top: 56px;
+  transform: translate3d(-50%, -10px, 0);
+  z-index: 2000090;
+  pointer-events: none;
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(92vw, 420px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--clk-surface-hi);
+  border: 1px solid var(--clk-bd);
+  box-shadow: var(--clk-shadow);
+  font-size: 12.5px;
+  color: var(--clk-tx);
+  white-space: nowrap;
+  transition: opacity 0.2s ease, transform 0.22s ease;
+}
+.clk-toast span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clk-toast.show {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+
+/* ==========================================================================
+ * 6. 聊天区非侵入式微件（绝对不碰 .mes_text 内部 DOM，完美兼容酒馆助手/小白X/CW）
+ * ========================================================================== */
+.clk-mes-fork {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.15s, background 0.15s;
+}
+.clk-mes-fork:hover {
+  opacity: 1;
+  background: rgba(199, 109, 85, 0.15);
+}
+.clk-roadsign {
+  margin: 6px 0 2px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: rgba(199, 109, 85, 0.09);
+  border: 1px dashed rgba(199, 109, 85, 0.36);
+}
+.clk-rs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(199, 109, 85, 0.35);
+  color: inherit;
+}
+.clk-rs-chip:hover {
+  background: rgba(199, 109, 85, 0.22);
+}
+.clk-flash-mes {
+  outline: 2px solid #C76D55 !important;
+  outline-offset: 2px;
+  transition: outline-color 0.4s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #clk-root *,
+  #clk-root *::before,
+  #clk-root *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

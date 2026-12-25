@@ -1,0 +1,14 @@
+{
+  "display_name": "岔路口 · 多线手账与开场白导演台",
+  "name": "chalukou",
+  "id": "chalukou",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Chalukou Studio",
+  "version": "1.0.0",
+  "homePage": "https://github.com/chalukou/chalukou",
+  "auto_update": true
+}
