@@ -1,27 +1,32 @@
 /* ==========================================================================
  * 岔路口 (Chalukou) · SillyTavern / SillyDroid / TauriTavern 多线手账与开场白导演台
- * Version: 1.0.0
- * Architecture:
- *  - Zero global pollution, idempotent APP_READY + polling boot, all calls try/catch guarded
- *  - Multi-version ST API adapter (1.11 ~ 1.19+, SillyDroid, TauriTavern)
- *  - Dual-track storage (localStorage + extension_settings + chatMetadata UID) + Smart 5-slot Snapshot Backup
- *  - Non-intrusive DOM strategy (never alters .mes_text; auto-yields to ST drawers / keyboard / Claude Web)
- *  - Pure inline stroke SVG icons (zero emoji)
+ * Version: 1.1.0
+ * v1.1.0 全面真机修复：
+ *  1. 彻底移除误判 `.popup` 导致书签、小浮窗、灵动胶囊永久隐身的 `clk-yield` 陷阱
+ *  2. 侧边「微光立绘书签」常驻可见（不再因为 showHud=true 被隐藏），点一下开导演台、长按开小浮窗
+ *  3. 默认启用「动态酒馆主题融合引擎（ThemeSync）」：实时采样当前酒馆/美化背景色、文字色、强调色并计算明暗对比度
+ *  4. 三重稳固入口：侧边常驻书签 + 输入框左下角魔法棒菜单（#extensionsMenu）+ 扩展设置页自绑定可展开面板（修复设置点不开）
+ *  5. 修复后台推演在主 API 为空/127.0.0.1:8080 未连接时的报错引导，点击提示条直接打开 API 设置页
  * ========================================================================== */
 (function () {
   'use strict';
 
   const PLUGIN_ID = 'chalukou';
-  const PLUGIN_VERSION = '1.0.0';
+  const PLUGIN_VERSION = '1.1.0';
   const LS_KEY = 'chalukou_store_v1';
   const LS_BAK_KEY = 'chalukou_snapshots_v1';
   const ROOT_ID = 'clk-root';
 
   const CHANGELOG = [
     {
+      version: '1.1.0',
+      date: '2026-12-25',
+      notes: '全面修复真机隐身与设置打不开问题：移除 .popup 误判隐身陷阱；侧边书签常驻可见；新增输入框魔法棒菜单入口与自绑定扩展设置抽屉；新增动态酒馆主题色彩采样引擎（默认自动融合当前酒馆皮肤）；优化未配置API时的友好引导。'
+    },
+    {
       version: '1.0.0',
       date: '2026-12-25',
-      notes: '首发正式版：微光立绘书签触发器、常驻小浮窗、顶部灵动并行胶囊、拍立得羁绊关系画板、开场白剧场（原卡多开场白秒跳 + 人设与世界书AI生成）、8重一键切回与人设自动跟随、主/副API双引擎路由、智能保存与5槽自动快照回滚、多版本酒馆及热门美化防冲突适配。'
+      notes: '首发正式版：微光立绘书签、常驻小浮窗、灵动并行胶囊、拍立得羁绊关系画板、开场白剧场、8重一键切回与5槽时光快照。'
     }
   ];
 
@@ -60,7 +65,9 @@
     refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>',
     user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c1.5-3.8 4.3-5.5 7.5-5.5s6 1.7 7.5 5.5"/>',
     pip: '<rect x="3" y="4" width="18" height="16" rx="3"/><rect x="11" y="11" width="7" height="6" rx="1.5"/>',
-    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    chevDown: '<path d="M6 9l6 6 6-6"/>',
+    chevRight: '<path d="M9 6l6 6-6 6"/>'
   };
 
   function ico(name, size, color) {
@@ -99,10 +106,204 @@
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  const PALETTE = ['#C76D55', '#5372D9', '#C86B85', '#5C9E8E', '#D49B58', '#7A68C8', '#4F9BB8'];
+  const PALETTE = ['#D4A46A', '#6C8AE4', '#CF758E', '#5BA897', '#C77A58', '#8B7AE0', '#58A4C4'];
 
   /* ==========================================================================
-   * 2. 多版本酒馆安全适配层（兼容官方 ST 1.11~1.19+ / SillyDroid / TauriTavern）
+   * 2. 动态酒馆主题色彩采样引擎（ThemeSync · 支持半透明毛玻璃叠底合成与壁纸明暗反推）
+   * ========================================================================== */
+  const ThemeSync = {
+    parseColor(raw) {
+      if (!raw || typeof raw !== 'string') return null;
+      const s = raw.trim();
+      if (!s || s === 'transparent' || s === 'inherit' || s === 'initial') return null;
+      let m = s.match(/^#([0-9a-f]{3,8})$/i);
+      if (m) {
+        const hex = m[1];
+        if (hex.length === 3 || hex.length === 4) {
+          return {
+            r: parseInt(hex[0] + hex[0], 16),
+            g: parseInt(hex[1] + hex[1], 16),
+            b: parseInt(hex[2] + hex[2], 16),
+            a: hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1
+          };
+        }
+        if (hex.length === 6 || hex.length === 8) {
+          return {
+            r: parseInt(hex.slice(0, 2), 16),
+            g: parseInt(hex.slice(2, 4), 16),
+            b: parseInt(hex.slice(4, 6), 16),
+            a: hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1
+          };
+        }
+      }
+      m = s.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?\s*\)/i);
+      if (m) {
+        return {
+          r: Math.round(Number(m[1])),
+          g: Math.round(Number(m[2])),
+          b: Math.round(Number(m[3])),
+          a: m[4] !== undefined ? Number(m[4]) : 1
+        };
+      }
+      return null;
+    },
+
+    compositeOver(fg, bg) {
+      const a = fg.a !== undefined ? Math.max(0, Math.min(1, fg.a)) : 1;
+      if (a >= 0.96) return { r: fg.r, g: fg.g, b: fg.b, a: 1 };
+      return {
+        r: Math.round(fg.r * a + bg.r * (1 - a)),
+        g: Math.round(fg.g * a + bg.g * (1 - a)),
+        b: Math.round(fg.b * a + bg.b * (1 - a)),
+        a: 1
+      };
+    },
+
+    mix(c1, c2, w) {
+      const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+      return {
+        r: clamp(c1.r * (1 - w) + c2.r * w),
+        g: clamp(c1.g * (1 - w) + c2.g * w),
+        b: clamp(c1.b * (1 - w) + c2.b * w)
+      };
+    },
+
+    lum(c) {
+      return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
+    },
+
+    rgbStr(c, alpha) {
+      if (alpha !== undefined) return `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha})`;
+      return `rgb(${c.r}, ${c.g}, ${c.b})`;
+    },
+
+    clearInlineVars(root) {
+      if (!root) return;
+      ['--clk-bg', '--clk-bg2', '--clk-card', '--clk-card-u', '--clk-surface', '--clk-surface-hi',
+       '--clk-tx', '--clk-tx2', '--clk-bd', '--clk-rim', '--clk-ac', '--clk-ac2', '--clk-ac-fg', '--clk-ac-soft',
+       '--clk-shadow', '--clk-shadow-sm'].forEach((k) => root.style.removeProperty(k));
+    },
+
+    apply(root) {
+      if (!root) return;
+      const theme = (Store.data && Store.data.settings && Store.data.settings.theme) || 'tavern';
+      root.setAttribute('data-theme', theme);
+      if (theme !== 'tavern') {
+        this.clearInlineVars(root);
+        return;
+      }
+      try {
+        const docStyle = getComputedStyle(document.documentElement);
+        const bodyStyle = document.body ? getComputedStyle(document.body) : docStyle;
+
+        const chatEl = document.getElementById('chat');
+        const sheldEl = document.getElementById('sheld');
+        const sendForm = document.getElementById('send_form');
+        const sendBut = document.getElementById('send_but');
+        const topBar = document.getElementById('top-bar') || document.getElementById('top-settings-holder');
+        const mesEl = document.querySelector('#chat .mes');
+        const qEl = document.querySelector('#chat .mes q');
+
+        const pickColor = (candidates, minAlpha) => {
+          const thr = minAlpha !== undefined ? minAlpha : 0.08;
+          for (const raw of candidates) {
+            const c = this.parseColor(raw);
+            if (c && (c.a === undefined || c.a >= thr)) return c;
+          }
+          return null;
+        };
+
+        // 1) 先采样文字颜色，用于当背景是纯图片壁纸时准确反推深/浅色主题
+        let txRaw = pickColor([
+          docStyle.getPropertyValue('--SmartThemeBodyColor'),
+          bodyStyle.getPropertyValue('--SmartThemeBodyColor'),
+          docStyle.getPropertyValue('--cw-text'),
+          bodyStyle.color,
+          chatEl && getComputedStyle(chatEl).color
+        ], 0.35);
+
+        // 2) 采样真实不透明底层底色（防止 rgba(255,255,255,0.1) 半透明毛玻璃被误判成纯白亮色主题！）
+        const opaqueBackdrop = pickColor([
+          docStyle.getPropertyValue('--cw-bg'),
+          bodyStyle.backgroundColor,
+          docStyle.backgroundColor,
+          sheldEl && getComputedStyle(sheldEl).backgroundColor,
+          chatEl && getComputedStyle(chatEl).backgroundColor
+        ], 0.65) || ((txRaw && this.lum(txRaw) < 0.45) ? { r: 246, g: 243, b: 237, a: 1 } : { r: 20, g: 21, b: 27, a: 1 });
+
+        const rawPanelBg = pickColor([
+          docStyle.getPropertyValue('--SmartThemeBlurTintColor'),
+          bodyStyle.getPropertyValue('--SmartThemeBlurTintColor'),
+          docStyle.getPropertyValue('--cw-surface'),
+          docStyle.getPropertyValue('--cw-bg'),
+          sendForm && getComputedStyle(sendForm).backgroundColor,
+          topBar && getComputedStyle(topBar).backgroundColor,
+          chatEl && getComputedStyle(chatEl).backgroundColor,
+          bodyStyle.backgroundColor
+        ], 0.08);
+
+        const bgC = rawPanelBg ? this.compositeOver(rawPanelBg, opaqueBackdrop) : opaqueBackdrop;
+        const isDark = this.lum(bgC) < 0.52;
+        const white = { r: 255, g: 255, b: 255 };
+        const black = { r: 12, g: 13, b: 18 };
+
+        let txC = txRaw ? this.compositeOver(txRaw, bgC) : (isDark ? { r: 236, g: 238, b: 244 } : { r: 34, g: 32, b: 30 });
+        if (Math.abs(this.lum(txC) - this.lum(bgC)) < 0.40) {
+          txC = isDark ? { r: 236, g: 238, b: 244 } : { r: 32, g: 29, b: 26 };
+        }
+
+        const rawAc = pickColor([
+          docStyle.getPropertyValue('--SmartThemeQuoteColor'),
+          bodyStyle.getPropertyValue('--SmartThemeQuoteColor'),
+          docStyle.getPropertyValue('--cw-accent'),
+          docStyle.getPropertyValue('--SmartThemeEmColor'),
+          qEl && getComputedStyle(qEl).color,
+          sendBut && getComputedStyle(sendBut).color,
+          mesEl && getComputedStyle(mesEl).borderLeftColor
+        ], 0.35);
+
+        let acC = rawAc ? this.compositeOver(rawAc, bgC) : (isDark ? { r: 212, g: 164, b: 106 } : { r: 184, g: 104, b: 78 });
+        const acSat = Math.max(acC.r, acC.g, acC.b) - Math.min(acC.r, acC.g, acC.b);
+        if (Math.abs(this.lum(acC) - this.lum(bgC)) < 0.22 || acSat < 18) {
+          acC = isDark ? { r: 212, g: 164, b: 106 } : { r: 184, g: 104, b: 78 };
+        }
+
+        const bgSolid = isDark ? this.mix(bgC, black, 0.12) : this.mix(bgC, white, 0.14);
+        const bg2 = isDark ? this.mix(bgSolid, white, 0.06) : this.mix(bgSolid, black, 0.05);
+        const card = isDark ? this.mix(bgSolid, white, 0.09) : this.mix(bgSolid, white, 0.72);
+        const cardU = this.mix(card, acC, isDark ? 0.18 : 0.13);
+        const tx2 = this.mix(txC, bgSolid, 0.40);
+        const ac2 = this.mix(acC, isDark ? white : black, 0.18);
+        const acFg = this.lum(acC) > 0.54 ? { r: 20, g: 17, b: 14 } : { r: 255, g: 253, b: 250 };
+
+        root.style.setProperty('--clk-bg', this.rgbStr(bgSolid));
+        root.style.setProperty('--clk-bg2', this.rgbStr(bg2));
+        root.style.setProperty('--clk-card', this.rgbStr(card));
+        root.style.setProperty('--clk-card-u', this.rgbStr(cardU));
+        root.style.setProperty('--clk-surface', this.rgbStr(bg2, 0.96));
+        root.style.setProperty('--clk-surface-hi', this.rgbStr(card, 0.98));
+        root.style.setProperty('--clk-tx', this.rgbStr(txC));
+        root.style.setProperty('--clk-tx2', this.rgbStr(tx2));
+        root.style.setProperty('--clk-bd', isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(30, 25, 20, 0.13)');
+        root.style.setProperty('--clk-rim', isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.90)');
+        root.style.setProperty('--clk-ac', this.rgbStr(acC));
+        root.style.setProperty('--clk-ac2', this.rgbStr(ac2));
+        root.style.setProperty('--clk-ac-fg', this.rgbStr(acFg));
+        root.style.setProperty('--clk-ac-soft', this.rgbStr(acC, isDark ? 0.20 : 0.14));
+        root.style.setProperty('--clk-shadow', isDark
+          ? '0 16px 38px -4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.10) inset'
+          : '0 12px 32px -6px rgba(35, 28, 20, 0.18), 0 1px 0 rgba(255, 255, 255, 0.88) inset');
+        root.style.setProperty('--clk-shadow-sm', isDark
+          ? '0 4px 14px rgba(0, 0, 0, 0.36)'
+          : '0 3px 12px -2px rgba(35, 28, 20, 0.09)');
+      } catch (e) {
+        console.warn('[Chalukou] ThemeSync warn:', e);
+      }
+    }
+  };
+
+  /* ==========================================================================
+   * 3. 多版本酒馆安全适配层（兼容官方 ST 1.11~1.19+ / SillyDroid / TauriTavern）
    * ========================================================================== */
   function clkCtx() {
     try {
@@ -119,7 +320,7 @@
         groups: (ctx && Array.isArray(ctx.groups)) ? ctx.groups : (Array.isArray(window.groups) ? window.groups : []),
         name1: (ctx && ctx.name1) || window.name1 || '用户',
         name2: (ctx && ctx.name2) || window.name2 || '',
-        chatId: (ctx && ctx.chatId) || window.getCurrentChatId?.() || '',
+        chatId: (ctx && ctx.chatId) || (typeof window.getCurrentChatId === 'function' ? window.getCurrentChatId() : '') || '',
         eventSource: (ctx && ctx.eventSource) || window.eventSource || null,
         event_types: (ctx && ctx.event_types) || window.event_types || null,
         extensionSettings: (ctx && ctx.extensionSettings) || window.extension_settings || null,
@@ -241,7 +442,6 @@
     } catch (e) {
       console.warn('[Chalukou] getPersonaList error:', e);
     }
-    // 合并插件 AI 捏造的马甲
     const custom = (Store.data && Store.data.customPersonas) || {};
     Object.keys(custom).forEach((nm) => {
       if (seen.has(nm)) return;
@@ -286,7 +486,6 @@
     }
     const res = await runSlash(`/persona ${personaName}`);
     if (res !== null) return { ok: true, method: 'slash:/persona' };
-    // 若为自定义 AI 马甲，由 CHAT_COMPLETION_PROMPT_READY 兜底注入
     if (target && target.source === 'custom') {
       return { ok: true, method: 'prompt_inject' };
     }
@@ -318,38 +517,40 @@
   }
 
   /* ==========================================================================
-   * 3. 双轨存储 + 智能自动快照备份引擎（防丢数据、骤减自愈、5槽时光回滚）
+   * 4. 双轨存储 + 智能自动快照备份引擎（默认跟随酒馆主题 + 侧边书签永不消失）
    * ========================================================================== */
   const DEFAULT_DATA = {
     version: PLUGIN_VERSION,
     settings: {
-      theme: 'cream',          // cream | crystal | sakura | moonlit | tavern
-      perfMode: 'smooth',      // smooth | lite (真机极致省电模式)
-      triggerStyle: 'bookmark',// bookmark | gem | hidden
+      theme: 'tavern',          // 默认自动采样并融合当前酒馆皮肤！(tavern | cream | crystal | sakura | moonlit)
+      themeMigrated110: true,
+      perfMode: 'smooth',       // smooth | lite
+      triggerStyle: 'bookmark', // bookmark | gem | hidden (侧边书签默认永远可见！)
       showIsland: true,
-      showHud: true,
+      showHud: false,           // 默认收起大块小浮窗，不挡聊天，点侧边书签或胶囊随时呼出
       showRoadsigns: true,
       autoSwitchPersona: true,
       injectCustomPersona: true,
       autoBackup: true,
-      apiMode: 'smart',        // smart | main | sub
+      apiMode: 'smart',         // smart | main | sub
       subApi: {
         baseUrl: '',
         apiKey: '',
         model: ''
       },
-      trigPos: { side: 'right', y: 220 },
-      hudPos: { x: 16, y: 112 }
+      trigPos: { side: 'right', y: 240 },
+      hudPos: { x: 14, y: 108 }
     },
-    chars: {},           // charKey -> { mainId, lines: { [lineKey]: { uid, file, name, tag, color, parentKey, forkAt, persona, greetIdx, pinned, inIsland, hidden, posFloor, updatedAt } }, bonds: { [personaName]: { x, y, rel, deg, tension, subtext, updatedAt } }, hist: [], fwd: [] }
-    customPersonas: {},  // name -> { name, rel, desc, hook, color, avatarUrl }
-    customGreetings: {}, // charKey -> [{ id, title, mood, text, persona, createdAt }]
+    chars: {},
+    customPersonas: {},
+    customGreetings: {},
     lastSavedAt: 0
   };
 
   const Store = {
     data: null,
     dirty: false,
+    memSnapshots: [],
 
     clone(obj) {
       return JSON.parse(JSON.stringify(obj));
@@ -358,10 +559,17 @@
     mergeDefaults(raw) {
       const base = this.clone(DEFAULT_DATA);
       if (!raw || typeof raw !== 'object') return base;
-      base.settings = Object.assign({}, base.settings, raw.settings || {});
-      base.settings.subApi = Object.assign({}, DEFAULT_DATA.settings.subApi, (raw.settings && raw.settings.subApi) || {});
-      base.settings.trigPos = Object.assign({}, DEFAULT_DATA.settings.trigPos, (raw.settings && raw.settings.trigPos) || {});
-      base.settings.hudPos = Object.assign({}, DEFAULT_DATA.settings.hudPos, (raw.settings && raw.settings.hudPos) || {});
+      const incoming = raw.settings || {};
+      // v1.0.0 老快照升级自动切换到「跟随酒馆主题」并确保书签可见
+      if (!incoming.themeMigrated110) {
+        if (!incoming.theme || incoming.theme === 'cream') incoming.theme = 'tavern';
+        if (incoming.triggerStyle === 'hidden') incoming.triggerStyle = 'bookmark';
+        incoming.themeMigrated110 = true;
+      }
+      base.settings = Object.assign({}, base.settings, incoming);
+      base.settings.subApi = Object.assign({}, DEFAULT_DATA.settings.subApi, incoming.subApi || {});
+      base.settings.trigPos = Object.assign({}, DEFAULT_DATA.settings.trigPos, incoming.trigPos || {});
+      base.settings.hudPos = Object.assign({}, DEFAULT_DATA.settings.hudPos, incoming.hudPos || {});
       base.chars = (raw.chars && typeof raw.chars === 'object') ? raw.chars : {};
       base.customPersonas = (raw.customPersonas && typeof raw.customPersonas === 'object') ? raw.customPersonas : {};
       base.customGreetings = (raw.customGreetings && typeof raw.customGreetings === 'object') ? raw.customGreetings : {};
@@ -393,7 +601,6 @@
         if (ext && ext[PLUGIN_ID]) stObj = ext[PLUGIN_ID];
       } catch (_) {}
 
-      // 优先 localStorage，若发现条目骤减且酒馆端/备份有更多数据则自动自愈并立即回写落盘
       let picked = lsObj || stObj || null;
       let recovered = false;
       const lsCount = this.countEntries(lsObj);
@@ -401,7 +608,6 @@
       if (stObj && stCount > lsCount + 2) {
         picked = stObj;
         recovered = true;
-        console.warn('[Chalukou] Data shrinkage guard restored from extension_settings.');
       }
       const snaps = this.getSnapshots();
       if (snaps.length) {
@@ -409,7 +615,6 @@
         if (this.countEntries(latestSnap) > this.countEntries(picked) + 3) {
           picked = latestSnap;
           recovered = true;
-          console.warn('[Chalukou] Data shrinkage guard restored from auto snapshot.');
         }
       }
       this.data = this.mergeDefaults(picked);
@@ -457,10 +662,8 @@
     shouldAutoSnap() {
       const snaps = this.getSnapshots();
       if (!snaps.length) return true;
-      return (Date.now() - snaps[0].ts) > 5 * 60 * 1000; // 每 5 分钟最多自动滚存一次
+      return (Date.now() - snaps[0].ts) > 5 * 60 * 1000;
     },
-
-    memSnapshots: [],
 
     getSnapshots() {
       try {
@@ -498,6 +701,7 @@
       if (!target || !target.payload) return false;
       this.createSnapshot('回滚前自动保护点');
       this.data = this.mergeDefaults(target.payload);
+      this.data.settings.theme = target.payload.settings?.theme || 'tavern';
       this.saveNow('从快照恢复', false);
       return true;
     },
@@ -550,10 +754,10 @@
   };
 
   /* ==========================================================================
-   * 4. 聊天记录多版本扫描、UID 发证、开场白与世界书读取引擎
+   * 5. 聊天扫描、UID 发证、开场白与世界书读取引擎
    * ========================================================================== */
   const TavernIO = {
-    chatListCache: {}, // charKey -> [{ file, lastMsg, mesCount, mainChat, updatedAt }]
+    chatListCache: {},
     wbCache: [],
 
     ensureChatMetaUid() {
@@ -604,7 +808,6 @@
             updatedAt: Date.now()
           };
           if (!bucket.mainKey) bucket.mainKey = lineKey;
-          // 兜底写入 Chat Variables（若存在）
           try {
             if (typeof window.insertOrAssignVariables === 'function') {
               window.insertOrAssignVariables({ [PLUGIN_ID]: { uid: bucket.lines[lineKey].uid, persona: curPersona } }, { type: 'chat' });
@@ -641,7 +844,6 @@
       };
 
       if (!ch.isGroup && ch.avatar) {
-        // 路径 1: 官方 ST 1.12+ / SillyDroid 标准 POST /api/characters/chats
         try {
           const res = await fetch('/api/characters/chats', {
             method: 'POST',
@@ -660,7 +862,6 @@
         } catch (_) {}
       }
 
-      // 始终合并当前聊天与插件已有记录
       const curFile = getCurrentChatFile();
       if (curFile) pushFile(curFile, getLastAIMsg(), clkCtx().chat.length, '');
 
@@ -670,7 +871,6 @@
           const ln = bucket.lines[k];
           pushFile(ln.file || k, ln.lastPreview || '', ln.mesCount || 0, ln.parentKey || '');
         });
-        // 把接口发现的新聊天补录到 bucket
         list.forEach((it) => {
           if (!bucket.lines[it.file]) {
             const idx = Object.keys(bucket.lines).length;
@@ -781,7 +981,6 @@
         }
         m0.mes = text;
         await saveChatFullChain();
-        // 刷新第 0 楼 DOM（温和更新，绝不破坏扩展结构）
         if (typeof c.raw.updateMessageBlock === 'function') {
           c.raw.updateMessageBlock(0, m0);
         } else if (typeof window.updateMessageBlock === 'function') {
@@ -887,13 +1086,21 @@
   };
 
   /* ==========================================================================
-   * 5. 主 / 副 API 双引擎路由器（遵循交底文档第七节铁律：超时/双路径/降级）
+   * 6. 主 / 副 API 双引擎路由器（友好识别 127.0.0.1:8080 未连接并一键跳设置）
    * ========================================================================== */
   const AI = {
+    humanizeError(errStr) {
+      const s = String(errStr || '');
+      if (s.includes('ECONNREFUSED') || s.includes('127.0.0.1:8080') || s.includes('500') || s.includes('Failed to fetch')) {
+        return '酒馆主 API 尚未连接（点此配置副 API 或先连接酒馆模型）';
+      }
+      return shortTxt(s, 36);
+    },
+
     async callSubApi(systemPrompt, userContent, maxTokens) {
       const sub = Store.data.settings.subApi || {};
       const base = String(sub.baseUrl || '').trim().replace(/\/+$/, '');
-      if (!base || !sub.apiKey || !sub.model) return { ok: false, error: '未配置完整的副 API（地址 / Key / 模型）' };
+      if (!base || !sub.apiKey || !sub.model) return { ok: false, error: '未配置副 API（点此打开设置填写）', needConfig: true };
 
       const urls = base.endsWith('/v1')
         ? [base + '/chat/completions']
@@ -935,7 +1142,7 @@
           clearTimeout(timer);
         }
       }
-      return { ok: false, error: lastErr || '副 API 请求失败' };
+      return { ok: false, error: this.humanizeError(lastErr || '副 API 请求失败'), needConfig: true };
     },
 
     async callMainApi(systemPrompt, userContent) {
@@ -959,9 +1166,9 @@
           if (r) return { ok: true, text: String(r).trim(), engine: '主 API' };
         }
       } catch (e) {
-        return { ok: false, error: '主 API 调用异常：' + String(e.message || e) };
+        return { ok: false, error: this.humanizeError(e.message || e), needConfig: true };
       }
-      return { ok: false, error: '当前酒馆壳未暴露主 API 静默生成接口，请配置副 API' };
+      return { ok: false, error: '当前酒馆主 API 未连接（点此打开插件设置配置副 API）', needConfig: true };
     },
 
     hasSubApi() {
@@ -970,13 +1177,11 @@
     },
 
     async ask(taskType, systemPrompt, userContent, maxTokens) {
-      // taskType: 'analysis' (关系/捏人设) | 'story' (开场白/正文双投)
       const mode = Store.data.settings.apiMode || 'smart';
-      const preferSub = mode === 'sub' || (mode === 'smart' && taskType === 'analysis' && this.hasSubApi());
+      const preferSub = mode === 'sub' || (mode === 'smart' && (taskType === 'analysis' || this.hasSubApi()) && this.hasSubApi());
       if (preferSub) {
         const r = await this.callSubApi(systemPrompt, userContent, maxTokens);
         if (r.ok || mode === 'sub') return r;
-        // smart 模式副 API 失败时优雅回退主 API
         return await this.callMainApi(systemPrompt, userContent);
       }
       const rMain = await this.callMainApi(systemPrompt, userContent);
@@ -1018,12 +1223,12 @@
   };
 
   /* ==========================================================================
-   * 6. 8重切回导航 + 后台并行生文 + 聊天区非侵入微件 + 热门插件防冲突退避
+   * 7. 8重切回导航 + 后台并行生文
    * ========================================================================== */
   const Nav = {
     pendingFloor: null,
     pendingPersona: null,
-    bgTasks: {}, // lineKey -> { running, unread, lastReply }
+    bgTasks: {},
 
     saveScrollPosition() {
       try {
@@ -1034,7 +1239,6 @@
         if (!bucket || !bucket.lines[file]) return;
         const chatEl = document.getElementById('chat');
         if (!chatEl) return;
-        // 计算当前视野最居中的楼层 mesid
         const rect = chatEl.getBoundingClientRect();
         const midY = rect.top + rect.height * 0.45;
         const nodes = chatEl.querySelectorAll('.mes[mesid]');
@@ -1164,15 +1368,19 @@
     async runBgParallelLine() {
       const ch = getCurrentChar();
       if (!ch) return UI.toast('请先打开一个角色聊天', 'user');
+      await TavernIO.fetchCharChats(false);
       const curFile = getCurrentChatFile();
       const bucket = Store.getCharBucket(ch.key);
       const other = Object.values(bucket.lines).find((l) => l.file !== curFile && l.inIsland && !l.hidden)
         || Object.values(bucket.lines).find((l) => l.file !== curFile && !l.hidden);
-      if (!other) return UI.toast('当前角色只有一条线，先点消息「岔路」开一条并行线吧', 'fork');
+      if (!other) {
+        UI.openSheet('tree');
+        return UI.toast('当前角色只有 1 条聊天线，先点消息「岔路」或开场白新开一条并行线吧！', 'fork');
+      }
 
       this.bgTasks[other.file] = { running: true, unread: 0, lastReply: '' };
       UI.renderIsland();
-      UI.toast(`「${shortTxt(other.name, 8)}」正在后台推演回应，你可以继续看当前线…`, 'play');
+      UI.toast(`「${shortTxt(other.name, 8)}」正在后台推演回应…`, 'play');
 
       const sys = `你是角色「${ch.name}」。请严格贴合角色性格，以对话体+动作描写续写一段简短生动的下一句回应（120字以内）。当前对手戏玩家身份是「${other.persona || '用户'}」。`;
       const usr = `该平行线最近剧情片段：${other.lastPreview || '刚刚开启的全新分支。'}\n请自然推进下一句回应。`;
@@ -1181,7 +1389,7 @@
       if (!res.ok) {
         this.bgTasks[other.file] = { running: false, unread: 0, lastReply: '' };
         UI.renderIsland();
-        return UI.toast('后台推演失败：' + res.error, 'shield');
+        return UI.toast(res.error, 'settings', res.needConfig ? () => UI.openSheet('settings') : null);
       }
       this.bgTasks[other.file] = { running: false, unread: 1, lastReply: res.text };
       other.lastPreview = shortTxt(res.text, 46);
@@ -1191,7 +1399,7 @@
   };
 
   /* ==========================================================================
-   * 7. 聊天区非侵入式微件（绝不碰 .mes_text 内部，防抖轻量化，兼容酒馆助手/小白X/CW）
+   * 8. 聊天区非侵入式微件（绝不碰 .mes_text 内部，防抖轻量化）
    * ========================================================================== */
   const MesUI = {
     timer: null,
@@ -1212,7 +1420,6 @@
         const curLine = (bucket && curFile) ? bucket.lines[curFile] : null;
         const showRoad = Store.data.settings.showRoadsigns;
 
-        // 仅扫描最后 45 条可见消息，防止几百楼长对话卡顿真机！
         const mesList = chatEl.querySelectorAll('.mes[mesid]');
         const start = Math.max(0, mesList.length - 45);
         for (let i = start; i < mesList.length; i++) {
@@ -1220,7 +1427,6 @@
           const mesId = Number(mes.getAttribute('mesid'));
           if (Number.isNaN(mesId)) continue;
 
-          // 1) 在 .mes_buttons（非 .mes_text!）注入极轻量「岔路」按钮
           const btnBar = mes.querySelector('.mes_buttons');
           if (btnBar && !btnBar.querySelector('.clk-mes-fork')) {
             const b = document.createElement('div');
@@ -1231,7 +1437,6 @@
             btnBar.insertBefore(b, btnBar.firstChild);
           }
 
-          // 2) 非侵入式路牌：插在 .mes_block 之后（绝不碰 .mes_text 内部！）
           const oldRs = mes.querySelector('.clk-roadsign');
           if (!showRoad || !bucket) {
             if (oldRs) oldRs.remove();
@@ -1292,13 +1497,13 @@
   };
 
   /* ==========================================================================
-   * 8. 全套高颜值 UI 渲染与交互（立绘微光书签 + 灵动胶囊 + 小浮窗 + 4页手账台）
+   * 9. 全套高颜值 UI 渲染与三重稳固入口（侧边书签 + 魔法棒菜单 + 自绑定扩展设置抽屉）
    * ========================================================================== */
   const UI = {
     root: null,
     sheetOpen: false,
-    activeTab: 'graph', // graph | greet | tree | settings
-    greetSubTab: 'gallery', // gallery | ai
+    activeTab: 'graph',
+    greetSubTab: 'gallery',
     graphSel: '',
     treeSel: '',
     hudFold: false,
@@ -1307,21 +1512,22 @@
     aiGreetResult: '',
     diagReport: '',
     subModels: [],
+    _toastAction: null,
 
     mount() {
       if (document.getElementById(ROOT_ID)) return;
       const root = document.createElement('div');
       root.id = ROOT_ID;
-      root.setAttribute('data-theme', Store.data.settings.theme || 'cream');
+      root.setAttribute('data-theme', Store.data.settings.theme || 'tavern');
       root.setAttribute('data-perf', Store.data.settings.perfMode || 'smooth');
 
       root.innerHTML = `
-        <div class="clk-trigger dock-right" id="clk-trigger" title="点一下打开手账小浮窗 / 长按直开全景导演台 / 可拖拽贴边">
+        <div class="clk-trigger dock-right" id="clk-trigger" title="点一下打开岔路口导演台 / 长按开关小浮窗 / 按住可上下拖动">
           <div class="clk-trig-shell">
             <div class="clk-trig-gem" id="clk-trig-gem"></div>
             <div class="clk-trig-meta">
               <div class="clk-trig-name" id="clk-trig-name">岔路口</div>
-              <div class="clk-trig-sub" id="clk-trig-sub">多线手账</div>
+              <div class="clk-trig-sub" id="clk-trig-sub">点开导演台</div>
             </div>
           </div>
         </div>
@@ -1334,9 +1540,10 @@
             <img class="clk-av" id="clk-hud-av" width="22" height="22" alt="" style="display:none">
             <span class="clk-serif" id="clk-hud-title" style="font-weight:700;font-size:12.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">岔路口</span>
             <span id="clk-hud-floor" style="font-size:11px;color:var(--clk-tx2)"></span>
+            <button class="clk-ibtn" data-act="open-sheet" data-tab="settings" title="打开岔路口设置">${ico('settings', 13)}</button>
             <button class="clk-ibtn" data-act="quick-save" title="立即保存全部进度与配置">${ico('save', 13)}</button>
             <button class="clk-ibtn" data-act="hud-fold" title="折叠成胶囊 / 展开">${ico('minus', 13)}</button>
-            <button class="clk-ibtn" data-act="hud-close" title="收成侧边微光书签">${ico('x', 13)}</button>
+            <button class="clk-ibtn" data-act="hud-close" title="关闭小浮窗（侧边书签仍保留）">${ico('x', 13)}</button>
           </div>
           <div class="clk-hud-body" id="clk-hud-body"></div>
         </div>
@@ -1349,9 +1556,10 @@
                 <div class="clk-serif" style="font-weight:700;font-size:15px;line-height:1.2;white-space:nowrap" id="clk-sh-title">岔路口 · 手账导演台</div>
                 <div style="font-size:11.5px;color:var(--clk-tx2);margin-top:2px" id="clk-sh-sub">v${PLUGIN_VERSION}</div>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-                <button class="clk-btn" data-act="quick-save" title="立刻落盘并创建安全备份">${ico('save', 13)}<span id="clk-save-label">保存</span></button>
-                <button class="clk-btn pri" data-act="go-main">${ico('home', 13)}<span>回主线</span></button>
+              <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">
+                <button class="clk-btn" data-act="toggle-hud-from-sheet" title="在桌面上显示/隐藏小浮窗">${ico('pip', 12)}<span>浮窗</span></button>
+                <button class="clk-btn" data-act="quick-save" title="立刻落盘并创建安全备份">${ico('save', 12)}<span id="clk-save-label">保存</span></button>
+                <button class="clk-btn pri" data-act="go-main">${ico('home', 12)}<span>主线</span></button>
                 <button class="clk-ibtn" data-act="close-sheet" style="width:28px;height:28px">${ico('x', 15)}</button>
               </div>
             </div>
@@ -1372,103 +1580,166 @@
         <div class="clk-toast" id="clk-toast"></div>
       `;
 
-      // 按交底文档第四节铁律：优先 document.body.appendChild(root)
       document.body.appendChild(root);
       this.root = root;
+      ThemeSync.apply(root);
       this.applyPositions();
       this.bindDrag();
       this.bindEvents();
-      this.mountNativeSettings();
-      this.attachYieldWatchers();
+      this.ensureAuxiliaryEntries();
+      this.attachHostWatchers();
       this.refreshAll();
     },
 
-    mountNativeSettings() {
-      // 在酒馆「设置 → 扩展」页注入稳妥的官方兜底入口，防止用户把浮窗关掉找不到
-      const host = document.getElementById('extensions_settings') || document.getElementById('extensions_settings2');
-      if (!host || document.getElementById('clk-st-ext-box')) return;
-      const box = document.createElement('div');
-      box.id = 'clk-st-ext-box';
-      box.className = 'inline-drawer';
-      box.innerHTML = `
-        <div class="inline-drawer-toggle inline-drawer-header">
-          <b>岔路口 · 多线手账与开场白导演台 (v${PLUGIN_VERSION})</b>
-          <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
-        </div>
-        <div class="inline-drawer-content" style="padding:8px 4px;display:flex;flex-wrap:wrap;gap:6px">
-          <button type="button" class="menu_button" data-clk-ext="open">打开导演台</button>
-          <button type="button" class="menu_button" data-clk-ext="show-trig">显示侧边书签/小浮窗</button>
-          <button type="button" class="menu_button" data-clk-ext="reset-pos">重置浮窗位置</button>
-          <button type="button" class="menu_button" data-clk-ext="save">立即保存并备份</button>
-        </div>
-      `;
-      box.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-clk-ext]');
-        if (!b) return;
-        const a = b.getAttribute('data-clk-ext');
-        if (a === 'open') this.openSheet('graph');
-        else if (a === 'show-trig') {
-          Store.data.settings.triggerStyle = 'bookmark';
-          Store.data.settings.showHud = true;
-          Store.saveNow('显示浮窗', false);
-          this.refreshAll();
-          this.toast('已恢复显示侧边书签与小浮窗', 'check');
-        } else if (a === 'reset-pos') {
-          Store.data.settings.trigPos = { side: 'right', y: 200 };
-          Store.data.settings.hudPos = { x: 16, y: 112 };
-          Store.saveNow('重置位置', false);
-          this.applyPositions();
-          this.toast('已重置浮窗坐标到安全区', 'check');
-        } else if (a === 'save') {
-          Store.saveNow('手动备份', true);
-          this.toast('全部进度与配置已双轨落盘并备份', 'save');
-        }
-      });
-      host.appendChild(box);
+    /* 三重稳固入口之二 & 三：魔法棒菜单（左下角）+ 自绑定可展开扩展设置抽屉（彻底解决“设置点不开、入口找不到”） */
+    ensureAuxiliaryEntries() {
+      // 1) 酒馆「设置 → 扩展」页：自己绑定折叠/展开事件，绝不依赖原生委托（解决动态注入 inline-drawer 点不开的经典 Bug！）
+      const host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+      if (host && !document.getElementById('clk-st-ext-box')) {
+        const box = document.createElement('div');
+        box.id = 'clk-st-ext-box';
+        box.className = 'chalukou-settings-card';
+        box.style.cssText = 'margin:8px 0;border:1px solid rgba(180,180,195,.28);border-radius:10px;overflow:hidden;';
+        box.innerHTML = `
+          <div id="clk-ext-toggle" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;cursor:pointer;font-weight:700;user-select:none;background:rgba(128,128,145,.14)">
+            <span style="display:inline-flex;align-items:center;gap:6px">${ico('git', 14)}<span>岔路口 · 多线手账与开场白导演台 (v${PLUGIN_VERSION})</span></span>
+            <span id="clk-ext-arrow" style="display:inline-flex;align-items:center;gap:3px;font-size:12px;opacity:.85;white-space:nowrap;flex-shrink:0">${ico('chevDown', 13)}<span>已展开</span></span>
+          </div>
+          <div id="clk-ext-content" class="clk-ext-panel" style="display:flex">
+            <div style="font-size:12px;opacity:.82">点下方任意按钮即可直接打开对应功能（若曾关闭侧边书签可一键找回）：</div>
+            <div class="clk-ext-btns">
+              <button type="button" class="menu_button" data-clk-ext="open-graph">打开羁绊关系台</button>
+              <button type="button" class="menu_button" data-clk-ext="open-greet">开场白剧场</button>
+              <button type="button" class="menu_button" data-clk-ext="open-settings">打开插件设置</button>
+              <button type="button" class="menu_button" data-clk-ext="show-all">恢复侧边书签与小浮窗</button>
+              <button type="button" class="menu_button" data-clk-ext="reset-pos">重置浮窗坐标</button>
+              <button type="button" class="menu_button" data-clk-ext="save">立即保存并备份</button>
+            </div>
+          </div>
+        `;
+        const toggleHd = box.querySelector('#clk-ext-toggle');
+        const contentEl = box.querySelector('#clk-ext-content');
+        const arrowEl = box.querySelector('#clk-ext-arrow');
+        toggleHd.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const isHidden = contentEl.style.display === 'none';
+          contentEl.style.display = isHidden ? 'flex' : 'none';
+          arrowEl.innerHTML = isHidden
+            ? `${ico('chevDown', 13)}<span>已展开</span>`
+            : `${ico('chevRight', 13)}<span>点击展开</span>`;
+        });
+        box.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-clk-ext]');
+          if (!b) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const a = b.getAttribute('data-clk-ext');
+          if (a === 'open-graph') this.openSheet('graph');
+          else if (a === 'open-greet') this.openSheet('greet');
+          else if (a === 'open-settings') this.openSheet('settings');
+          else if (a === 'show-all') {
+            Store.data.settings.triggerStyle = 'bookmark';
+            Store.data.settings.showHud = true;
+            Store.data.settings.showIsland = true;
+            Store.saveNow('恢复全部浮窗', false);
+            this.refreshAll();
+            this.toast('侧边书签、小浮窗与顶部胶囊已全部恢复显示！', 'check');
+          } else if (a === 'reset-pos') {
+            Store.data.settings.trigPos = { side: 'right', y: 240 };
+            Store.data.settings.hudPos = { x: 14, y: 108 };
+            Store.saveNow('重置位置', false);
+            this.applyPositions();
+            this.toast('已重置浮窗坐标到屏幕安全区', 'check');
+          } else if (a === 'save') {
+            Store.saveNow('手动备份', true);
+            this.toast('全部进度与配置已双轨落盘并备份', 'save');
+          }
+        });
+        host.prepend(box);
+      }
+
+      // 2) 输入框左下角魔法棒扩展菜单（#extensionsMenu）——SillyDroid 手机最顺手的一键入口！
+      const wandMenu = document.getElementById('extensionsMenu');
+      if (wandMenu && !document.getElementById('clk-wand-item')) {
+        const item = document.createElement('div');
+        item.id = 'clk-wand-item';
+        item.className = 'list-group-item flex-container flexGap5 interactable';
+        item.tabIndex = 0;
+        item.innerHTML = `<span style="display:inline-flex;align-items:center">${ico('git', 15)}</span><span>岔路口 · 导演台与设置</span>`;
+        item.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          wandMenu.style.display = 'none';
+          this.openSheet('graph');
+        });
+        wandMenu.prepend(item);
+      }
     },
 
-    attachYieldWatchers() {
-      // 自动检测酒馆原生抽屉/弹窗/移动端软键盘，礼貌退避不挡屏
-      const checkYield = () => {
+    attachHostWatchers() {
+      // 仅在真正可见的酒馆顶栏抽屉打开或手机软键盘弹出时，温和让出 HUD 与顶部胶囊（绝不隐藏侧边书签和导演台！）
+      const checkOverlayYield = () => {
         if (!this.root) return;
-        const drawerOpen = !!document.querySelector('.drawer-content.openDrawer, .popup:not([style*="display: none"]), #shadow_popup[style*="display: block"]');
         let kbOpen = false;
         if (window.visualViewport && window.innerHeight) {
-          kbOpen = (window.innerHeight - window.visualViewport.height) > 140;
+          const activeTag = document.activeElement && document.activeElement.tagName;
+          const inOurUI = document.activeElement && this.root.contains(document.activeElement);
+          kbOpen = !inOurUI && (activeTag === 'TEXTAREA' || activeTag === 'INPUT') && (window.innerHeight - window.visualViewport.height) > 160;
         }
-        this.root.classList.toggle('clk-yield', (drawerOpen || kbOpen) && !this.sheetOpen);
+        let nativeDrawerVisible = false;
+        const drawers = document.querySelectorAll('.drawer-content.openDrawer');
+        for (let i = 0; i < drawers.length; i++) {
+          const r = drawers[i].getBoundingClientRect();
+          const cs = getComputedStyle(drawers[i]);
+          if (r.width > 120 && r.height > 120 && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.1) {
+            nativeDrawerVisible = true;
+            break;
+          }
+        }
+        this.root.classList.toggle('clk-kb-open', (kbOpen || nativeDrawerVisible) && !this.sheetOpen);
       };
-      setInterval(checkYield, 700);
+
+      setInterval(() => {
+        if (!this.root) return;
+        this.ensureAuxiliaryEntries();
+        checkOverlayYield();
+        if (Store.data.settings.theme === 'tavern') {
+          ThemeSync.apply(this.root);
+        }
+      }, 1000);
+
+      document.addEventListener('click', () => setTimeout(checkOverlayYield, 120), true);
       if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', checkYield);
+        window.visualViewport.addEventListener('resize', checkOverlayYield);
       }
       window.addEventListener('resize', () => this.applyPositions());
     },
 
     applyPositions() {
       if (!this.root) return;
-      const vw = window.innerWidth || 390;
-      const vh = window.innerHeight || 740;
+      const vw = document.documentElement.clientWidth || window.innerWidth || 390;
+      const vh = document.documentElement.clientHeight || window.innerHeight || 740;
       const trig = document.getElementById('clk-trigger');
       const hud = document.getElementById('clk-hud');
-      const tp = Store.data.settings.trigPos || { side: 'right', y: 220 };
-      const hp = Store.data.settings.hudPos || { x: 16, y: 112 };
+      const tp = Store.data.settings.trigPos || { side: 'right', y: 240 };
+      const hp = Store.data.settings.hudPos || { x: 14, y: 108 };
 
       if (trig) {
-        const tw = trig.offsetWidth || 114;
-        const th = trig.offsetHeight || 42;
-        const y = Math.max(58, Math.min(vh - th - 72, tp.y));
-        const x = tp.side === 'left' ? 0 : Math.max(0, vw - tw);
+        const rectW = trig.getBoundingClientRect().width || trig.offsetWidth || (Store.data.settings.triggerStyle === 'gem' ? 46 : 118);
+        const rectH = trig.getBoundingClientRect().height || trig.offsetHeight || 44;
+        const y = Math.max(64, Math.min(vh - rectH - 76, Number(tp.y) || 240));
+        const x = tp.side === 'left' ? 0 : Math.max(0, vw - rectW);
         trig.classList.toggle('dock-right', tp.side !== 'left');
         trig.classList.toggle('dock-left', tp.side === 'left');
-        trig.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        trig.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
       }
       if (hud) {
-        const hw = hud.offsetWidth || 242;
-        const hh = hud.offsetHeight || 138;
-        const x = Math.max(8, Math.min(vw - hw - 8, hp.x));
-        const y = Math.max(58, Math.min(vh - hh - 68, hp.y));
-        hud.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        const hw = hud.getBoundingClientRect().width || hud.offsetWidth || 248;
+        const hh = hud.getBoundingClientRect().height || hud.offsetHeight || 140;
+        const x = Math.max(8, Math.min(vw - hw - 8, Number(hp.x) || 14));
+        const y = Math.max(64, Math.min(vh - hh - 70, Number(hp.y) || 108));
+        hud.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
       }
     },
 
@@ -1481,10 +1752,18 @@
           sx = e.clientX; sy = e.clientY;
           const r = trig.getBoundingClientRect();
           ox = r.left; oy = r.top;
-          trig.setPointerCapture(e.pointerId);
+          try { trig.setPointerCapture(e.pointerId); } catch (_) {}
+          // 长按：开关桌面迷你小浮窗
           lpTimer = setTimeout(() => {
-            if (!drag) { lp = true; this.openSheet(this.activeTab); }
-          }, 440);
+            if (!drag) {
+              lp = true;
+              Store.data.settings.showHud = !Store.data.settings.showHud;
+              this.hudFold = false;
+              Store.saveNow('长按切换小浮窗', false);
+              this.refreshAll();
+              this.toast(Store.data.settings.showHud ? '已唤出桌面小浮窗' : '已收起桌面小浮窗', 'pip');
+            }
+          }, 460);
         });
         trig.addEventListener('pointermove', (e) => {
           if (!down) return;
@@ -1494,30 +1773,35 @@
             trig.classList.remove('dock-right', 'dock-left');
           }
           if (drag) {
-            const vw = window.innerWidth, vh = window.innerHeight;
-            const nx = Math.max(4, Math.min(vw - trig.offsetWidth - 4, ox + dx));
-            const ny = Math.max(54, Math.min(vh - trig.offsetHeight - 66, oy + dy));
-            trig.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
+            const vw = document.documentElement.clientWidth || window.innerWidth;
+            const vh = document.documentElement.clientHeight || window.innerHeight;
+            const w = trig.offsetWidth || 116;
+            const h = trig.offsetHeight || 44;
+            const nx = Math.max(4, Math.min(vw - w - 4, ox + dx));
+            const ny = Math.max(58, Math.min(vh - h - 72, oy + dy));
+            trig.style.transform = `translate3d(${Math.round(nx)}px, ${Math.round(ny)}px, 0)`;
           }
         });
-        trig.addEventListener('pointerup', () => {
+        const endTrig = () => {
           if (!down) return;
           down = false; clearTimeout(lpTimer);
           if (drag) {
             const r = trig.getBoundingClientRect();
-            const side = (r.left + r.width / 2) > (window.innerWidth / 2) ? 'right' : 'left';
+            const vw = document.documentElement.clientWidth || window.innerWidth;
+            const side = (r.left + r.width / 2) > (vw / 2) ? 'right' : 'left';
             Store.data.settings.trigPos = { side, y: Math.round(r.top) };
             this.applyPositions();
             Store.saveNow('记住书签位置', false);
             return;
           }
           if (!lp) {
-            Store.data.settings.showHud = !Store.data.settings.showHud;
-            this.hudFold = false;
-            Store.saveNow('开关小浮窗', false);
-            this.refreshAll();
+            // 轻点侧边书签：直接打开全景手账导演台！（再也不会找不到设置或主界面了）
+            if (this.sheetOpen) this.closeSheet();
+            else this.openSheet(this.activeTab || 'graph');
           }
-        });
+        };
+        trig.addEventListener('pointerup', endTrig);
+        trig.addEventListener('pointercancel', endTrig);
       }
 
       const hud = document.getElementById('clk-hud');
@@ -1529,20 +1813,21 @@
           down = true; drag = false; sx = e.clientX; sy = e.clientY;
           const r = hud.getBoundingClientRect();
           ox = r.left; oy = r.top;
-          bar.setPointerCapture(e.pointerId);
+          try { bar.setPointerCapture(e.pointerId); } catch (_) {}
         });
         bar.addEventListener('pointermove', (e) => {
           if (!down) return;
           const dx = e.clientX - sx, dy = e.clientY - sy;
           if (!drag && Math.hypot(dx, dy) > 6) drag = true;
           if (drag) {
-            const vw = window.innerWidth, vh = window.innerHeight;
+            const vw = document.documentElement.clientWidth || window.innerWidth;
+            const vh = document.documentElement.clientHeight || window.innerHeight;
             const nx = Math.max(8, Math.min(vw - hud.offsetWidth - 8, ox + dx));
-            const ny = Math.max(56, Math.min(vh - hud.offsetHeight - 64, oy + dy));
-            hud.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
+            const ny = Math.max(58, Math.min(vh - hud.offsetHeight - 68, oy + dy));
+            hud.style.transform = `translate3d(${Math.round(nx)}px, ${Math.round(ny)}px, 0)`;
           }
         });
-        bar.addEventListener('pointerup', () => {
+        const endHud = () => {
           if (!down) return;
           down = false;
           if (drag) {
@@ -1550,22 +1835,29 @@
             Store.data.settings.hudPos = { x: Math.round(r.left), y: Math.round(r.top) };
             Store.saveNow('记住小浮窗位置', false);
           }
-        });
+        };
+        bar.addEventListener('pointerup', endHud);
+        bar.addEventListener('pointercancel', endHud);
       }
     },
 
-    toast(text, iconName) {
+    toast(text, iconName, onClickFn) {
       const el = document.getElementById('clk-toast');
       if (!el) return;
+      this._toastAction = typeof onClickFn === 'function' ? onClickFn : null;
+      el.classList.toggle('clickable', !!this._toastAction);
       el.innerHTML = (iconName ? ico(iconName, 14, 'var(--clk-ac)') : '') + `<span>${esc(text)}</span>`;
       el.classList.add('show');
       clearTimeout(this._toastTimer);
-      this._toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+      this._toastTimer = setTimeout(() => {
+        el.classList.remove('show', 'clickable');
+        this._toastAction = null;
+      }, this._toastAction ? 4500 : 2600);
     },
 
     updateSaveStatus() {
       const lbl = document.getElementById('clk-save-label');
-      if (lbl) lbl.textContent = '已保存';
+      if (lbl) lbl.textContent = '已存';
       clearTimeout(this._saveLblT);
       this._saveLblT = setTimeout(() => {
         const el = document.getElementById('clk-save-label');
@@ -1591,7 +1883,7 @@
 
     refreshAll() {
       if (!this.root) return;
-      this.root.setAttribute('data-theme', Store.data.settings.theme || 'cream');
+      ThemeSync.apply(this.root);
       this.root.setAttribute('data-perf', Store.data.settings.perfMode || 'smooth');
       this.renderTrigger();
       this.renderIsland();
@@ -1608,7 +1900,8 @@
       if (!trig || !gem) return;
 
       const style = Store.data.settings.triggerStyle || 'bookmark';
-      const hideTrig = style === 'hidden' || Store.data.settings.showHud || this.sheetOpen;
+      // 关键修复：侧边书签只受 triggerStyle==='hidden' 或面板已打开影响，绝不再被 showHud 误杀隐藏！
+      const hideTrig = style === 'hidden' || this.sheetOpen;
       trig.classList.toggle('clk-hidden', hideTrig);
       trig.classList.toggle('compact-gem', style === 'gem');
 
@@ -1624,7 +1917,7 @@
         gem.innerHTML = `<div class="clk-gem-fallback">${ico('git', 15)}</div>`;
       }
       nm.textContent = curLine ? curLine.name : (ch ? ch.name : '岔路口');
-      sub.textContent = total ? `${total} 条线 · ${getCurrentPersonaName()}` : '点开手账';
+      sub.textContent = total ? `${total}线 · ${shortTxt(getCurrentPersonaName(), 4)}` : '点开导演台';
     },
 
     renderIsland() {
@@ -1661,9 +1954,9 @@
           ${!isOn && bg && bg.unread ? `<span style="padding:0 5px;border-radius:999px;background:var(--clk-ac);color:var(--clk-ac-fg);font-size:10.5px">${bg.unread}</span>` : ''}
         </button>`;
       });
-      h += `<button class="clk-isl-iconbtn" data-act="bg-run" title="让副线在后台异步推演一轮">${ico('play', 12, 'var(--clk-ac)')}</button>`;
       h += `<button class="clk-isl-iconbtn" data-act="open-sheet" data-tab="greet" title="开场白剧场">${ico('book', 13)}</button>`;
-      h += `<button class="clk-isl-iconbtn" data-act="open-sheet" data-tab="graph" title="打开手账导演台">${ico('net', 13)}</button>`;
+      h += `<button class="clk-isl-iconbtn" data-act="open-sheet" data-tab="graph" title="羁绊关系图">${ico('net', 13)}</button>`;
+      h += `<button class="clk-isl-iconbtn" data-act="open-sheet" data-tab="settings" title="设置与备份">${ico('settings', 13)}</button>`;
       el.innerHTML = h;
     },
 
@@ -1703,17 +1996,17 @@
             <button class="clk-hud-act" data-act="go-forkpt"${hasParent ? '' : ' disabled'}>${ico('corner', 14)}<span>${hasParent ? '#' + (curLine.forkAt || 1) + '楼' : '岔出楼'}</span></button>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:7px;border-top:1px solid var(--clk-bd);font-size:11.5px">
-            <button style="color:var(--clk-ac);font-weight:600;display:inline-flex;align-items:center;gap:3px" data-act="hud-peek">${ico('eye', 13)}<span>${hasParent ? '偷看原线' : '偷看副线'}</span></button>
-            <button style="color:var(--clk-tx2);display:inline-flex;align-items:center;gap:3px" data-act="open-fate">${ico('split', 13)}<span>双投抽卡</span></button>
-            <button style="color:var(--clk-tx2);display:inline-flex;align-items:center;gap:3px" data-act="open-sheet" data-tab="graph">${ico('net', 13)}<span>导演台</span></button>
+            <button style="color:var(--clk-ac);font-weight:700;display:inline-flex;align-items:center;gap:3px" data-act="hud-peek">${ico('eye', 13)}<span>${hasParent ? '偷看原线' : '偷看副线'}</span></button>
+            <button style="color:var(--clk-tx2);display:inline-flex;align-items:center;gap:3px" data-act="open-fate">${ico('split', 13)}<span>双投</span></button>
+            <button style="color:var(--clk-tx);font-weight:600;display:inline-flex;align-items:center;gap:3px" data-act="open-sheet" data-tab="graph">${ico('net', 13)}<span>导演台</span></button>
           </div>
         `;
       } else {
         const target = (curLine && curLine.parentKey && bucket.lines[curLine.parentKey])
           || (bucket && Object.values(bucket.lines).find((l) => l.file !== curFile && !l.hidden));
         body.innerHTML = target ? `
-          <div style="background:var(--clk-bg);border:1px solid var(--clk-bd);border-radius:12px;padding:7px 9px;font-size:11.5px;line-height:1.5">
-            <div style="display:flex;justify-content:space-between;color:var(--clk-ac);font-weight:600;margin-bottom:3px">
+          <div style="background:var(--clk-bg2);border:1px solid var(--clk-bd);border-radius:12px;padding:7px 9px;font-size:11.5px;line-height:1.5">
+            <div style="display:flex;justify-content:space-between;color:var(--clk-ac);font-weight:700;margin-bottom:3px">
               <span>对照：${esc(shortTxt(target.name, 9))}</span>
               <button style="color:var(--clk-tx2)" data-act="hud-peek">收起</button>
             </div>
@@ -1728,13 +2021,13 @@
     async openSheet(tab) {
       if (tab) this.activeTab = tab;
       this.sheetOpen = true;
+      ThemeSync.apply(this.root);
       document.getElementById('clk-sheet').classList.add('open');
       const mask = document.getElementById('clk-mask');
       mask.classList.add('open');
-      mask.classList.toggle('pc-transparent', window.innerWidth >= 960);
+      mask.classList.toggle('pc-transparent', window.innerWidth >= 900);
       this.renderTrigger();
 
-      // 异步拉取当前角色完整聊天与世界书列表
       TavernIO.ensureChatMetaUid();
       this.renderSheetBody();
       await TavernIO.fetchCharChats(false);
@@ -1748,6 +2041,7 @@
       if (sh) sh.classList.remove('open');
       if (mk) mk.classList.remove('open');
       this.renderTrigger();
+      requestAnimationFrame(() => this.applyPositions());
     },
 
     renderSheetBody() {
@@ -1779,7 +2073,6 @@
       const personas = getPersonaList();
       const defaultSpots = [[68, 56], [260, 56], [260, 188], [164, 38], [164, 206]];
 
-      // 确保每个人设都有默认坐标与关系档案
       personas.slice(0, 6).forEach((p, idx) => {
         if (!bucket.bonds[p.name]) {
           const sp = defaultSpots[idx % defaultSpots.length];
@@ -1825,7 +2118,7 @@
 
       nodesHtml += `
         <div class="clk-b-node" data-act="open-forge" style="left:66px;top:188px">
-          <div class="clk-b-medal" style="width:42px;height:42px;border-radius:50%;background:var(--clk-bg);border:1.5px dashed var(--clk-ac);color:var(--clk-ac)">${ico('plus', 17, 'var(--clk-ac)')}</div>
+          <div class="clk-b-medal" style="width:42px;height:42px;border-radius:50%;background:var(--clk-bg2);border:1.5px dashed var(--clk-ac);color:var(--clk-ac)">${ico('plus', 17, 'var(--clk-ac)')}</div>
           <div class="clk-b-nm" style="color:var(--clk-ac)">AI捏马甲</div>
         </div>
       `;
@@ -1833,7 +2126,7 @@
       body.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--clk-tx2);margin-bottom:8px">
           <span>拖动或轻点立绘圆章，查看她的潜台词手账</span>
-          <button style="color:var(--clk-ac);font-weight:600;display:inline-flex;align-items:center;gap:3px" data-act="open-forge">${ico('spark', 12)}<span>AI捏人设</span></button>
+          <button style="color:var(--clk-ac);font-weight:700;display:inline-flex;align-items:center;gap:3px" data-act="open-forge">${ico('spark', 12)}<span>AI捏人设</span></button>
         </div>
         <div class="clk-board" id="clk-board">
           <div class="clk-board-ring"></div>
@@ -1861,12 +2154,13 @@
             <div><div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="color:var(--clk-tx2)">拉扯张力</span><b>${bInfo.tension}%</b></div><div class="clk-meter"><i style="width:${bInfo.tension}%;background:var(--clk-ac2)"></i></div></div>
           </div>
           <div class="clk-quote">
-            <div style="font-weight:600;color:var(--clk-ac);margin-bottom:2px">她的内心潜台词：</div>
+            <div style="font-weight:700;color:var(--clk-ac);margin-bottom:2px">她的内心潜台词：</div>
             <div>${esc(bInfo.subtext)}</div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
             <button class="clk-btn" data-act="edit-bond-manual">${ico('edit', 12)}<span>手动改标签</span></button>
             <button class="clk-btn" data-act="switch-persona-now" data-persona="${esc(curP)}">${ico('user', 12)}<span>切换成此人设</span></button>
+            <button class="clk-btn" data-act="open-fate">${ico('split', 12)}<span>一话双投对比</span></button>
             ${pLines.slice(0, 3).map((l) => `<button class="clk-btn pri" data-act="jump-line" data-line="${esc(l.file)}">${ico('arrow', 12)}<span>${esc(shortTxt(l.name, 7))}</span></button>`).join('')}
           </div>
         </div>
@@ -1891,7 +2185,7 @@
         const bow = b.y <= cy ? -32 : 32;
         const cpx = (cx + b.x) / 2;
         const cpy = (cy + b.y) / 2 + bow;
-        h += `<path d="M${cx} ${cy} Q${cpx} ${cpy} ${b.x} ${b.y}" fill="none" stroke="${esc(b.color || '#C76D55')}" stroke-width="${isOn ? 2.6 : 1.4}" stroke-dasharray="${isOn ? 'none' : '3 4'}" opacity="${isOn ? 0.92 : 0.42}"/>`;
+        h += `<path d="M${cx} ${cy} Q${cpx} ${cpy} ${b.x} ${b.y}" fill="none" stroke="${esc(b.color || '#D4A46A')}" stroke-width="${isOn ? 2.6 : 1.4}" stroke-dasharray="${isOn ? 'none' : '3 4'}" opacity="${isOn ? 0.92 : 0.42}"/>`;
         if (isOn && seal) {
           seal.style.left = Math.round(0.25 * cx + 0.5 * cpx + 0.25 * b.x) + 'px';
           seal.style.top = Math.round(0.25 * cy + 0.5 * cpy + 0.25 * b.y) + 'px';
@@ -1909,7 +2203,7 @@
         node.addEventListener('pointerdown', (e) => {
           down = true; drag = false; sx = e.clientX; sy = e.clientY;
           ox = bucket.bonds[pn].x; oy = bucket.bonds[pn].y;
-          node.setPointerCapture(e.pointerId);
+          try { node.setPointerCapture(e.pointerId); } catch (_) {}
           e.stopPropagation();
         });
         node.addEventListener('pointermove', (e) => {
@@ -1926,16 +2220,18 @@
             this.drawBondThreads(bucket, names);
           }
         });
-        node.addEventListener('pointerup', () => {
+        const endNode = () => {
           if (!down) return;
           down = false;
           if (drag) Store.saveNow('保存关系图坐标', false);
           else { this.graphSel = pn; this.renderSheetBody(); }
-        });
+        };
+        node.addEventListener('pointerup', endNode);
+        node.addEventListener('pointercancel', endNode);
       });
     },
 
-    /* ---------- Tab 2: 开场白剧场（原卡画廊一键跳 + 读人设与世界书 AI 生成 + 主副 API 切） ---------- */
+    /* ---------- Tab 2: 开场白剧场 ---------- */
     renderGreetTab(body) {
       const ch = getCurrentChar();
       if (!ch) {
@@ -1951,7 +2247,7 @@
         <div class="clk-card">
           <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px">
             <b>AI 引擎路由（主 / 副 API 自由切）</b>
-            <span style="color:var(--clk-ac)">${{ smart: '分析走副 · 正文走主', main: '主 API 直通', sub: '副 API 独立直连' }[mode]}</span>
+            <span style="color:var(--clk-ac)">${{ smart: '有副用副 · 正文走主', main: '主 API 直通', sub: '副 API 独立直连' }[mode]}</span>
           </div>
           <div class="clk-seg">
             <button class="${mode === 'smart' ? 'on' : ''}" data-act="set-apimode" data-v="smart">智能分工</button>
@@ -1977,7 +2273,7 @@
                   <span style="font-size:11px;padding:1px 7px;border-radius:999px;background:var(--clk-bg2);color:var(--clk-tx2);white-space:nowrap">${g.words} 字</span>
                 </div>
                 <div style="font-size:11.5px;color:var(--clk-ac);margin-top:2px">${esc(g.mood)}</div>
-                <div style="font-size:12px;margin-top:6px;padding:8px 9px;border-radius:11px;background:var(--clk-bg);line-height:1.55;max-height:92px;overflow-y:auto">${esc(g.text)}</div>
+                <div style="font-size:12px;margin-top:6px;padding:8px 9px;border-radius:11px;background:var(--clk-bg2);line-height:1.55;max-height:92px;overflow-y:auto">${esc(g.text)}</div>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
                   <button class="clk-btn" data-act="greet-inplace" data-gid="${esc(g.id)}">原地切此开场</button>
                   <button class="clk-btn pri" data-act="greet-newchat" data-gid="${esc(g.id)}">${ico('plus', 12)}<span>配「${esc(getCurrentPersonaName())}」新开一局</span></button>
@@ -1990,12 +2286,12 @@
         const wbs = TavernIO.wbCache;
         h += `
           <div class="clk-card">
-            <div style="font-weight:600;font-size:12px;margin-bottom:6px">① 选择你的出场人设</div>
+            <div style="font-weight:700;font-size:12px;margin-bottom:6px">① 选择你的出场人设</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
               ${personas.map((p) => `<button class="clk-btn${p.name === this.aiGreetPersona ? ' pri' : ''}" data-act="pick-gp" data-v="${esc(p.name)}">${esc(p.name)}</button>`).join('')}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-              <span style="font-weight:600;font-size:12px">② 勾选融合的世界书条目 (${wbs.length})</span>
+              <span style="font-weight:700;font-size:12px">② 勾选融合的世界书条目 (${wbs.length})</span>
               <button style="font-size:11.5px;color:var(--clk-ac);display:inline-flex;align-items:center;gap:3px;white-space:nowrap" data-act="reload-wb">${ico('refresh', 11)}<span>刷新世界书</span></button>
             </div>
             <div style="max-height:140px;overflow-y:auto;margin-bottom:10px">
@@ -2003,13 +2299,13 @@
                 <div class="clk-wb-row${w.on ? ' on' : ''}" data-act="toggle-wb" data-i="${i}">
                   <span class="clk-wb-chk">${w.on ? ico('check', 11) : ''}</span>
                   <div style="min-width:0;flex:1">
-                    <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title)} <span style="font-weight:400;color:var(--clk-tx2)">(${esc(w.book)})</span></div>
+                    <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title)} <span style="font-weight:400;color:var(--clk-tx2)">(${esc(w.book)})</span></div>
                     <div style="font-size:11px;color:var(--clk-tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.content)}</div>
                   </div>
                 </div>
               `).join('') : `<div style="font-size:12px;color:var(--clk-tx2);padding:6px">未检测到已启用的世界书（点右上角「刷新世界书」重试，或直接填场景词生成）。</div>`}
             </div>
-            <div style="font-weight:600;font-size:12px;margin-bottom:5px">③ 补充开局场景或氛围（可选）</div>
+            <div style="font-weight:700;font-size:12px;margin-bottom:5px">③ 补充开局场景或氛围（可选）</div>
             <div style="display:flex;gap:6px">
               <input class="clk-inp" id="clk-greet-scene" placeholder="例如：梅雨季放学后的旧校舍屋檐下">
               <button class="clk-btn pri" data-act="gen-ai-greet">${ico('spark', 13)}<span>生成开场</span></button>
@@ -2019,7 +2315,7 @@
         if (this.aiGreetResult) {
           h += `
             <div class="clk-card on">
-              <div style="font-weight:600;font-size:12px;color:var(--clk-ac);margin-bottom:5px">AI 生成的专属开场白（可直接编辑）</div>
+              <div style="font-weight:700;font-size:12px;color:var(--clk-ac);margin-bottom:5px">AI 生成的专属开场白（可直接编辑）</div>
               <textarea class="clk-inp" id="clk-ai-greet-ed" rows="5">${esc(this.aiGreetResult)}</textarea>
               <div style="display:flex;gap:6px;margin-top:8px">
                 <button class="clk-btn" style="flex:1" data-act="save-ai-greet">${ico('save', 12)}<span>保存到开场白库</span></button>
@@ -2032,7 +2328,7 @@
       body.innerHTML = h;
     },
 
-    /* ---------- Tab 3: 地铁线路树（含未归类挂靠 & 整理） ---------- */
+    /* ---------- Tab 3: 地铁线路树 ---------- */
     renderTreeTab(body) {
       const ch = getCurrentChar();
       if (!ch) {
@@ -2066,7 +2362,10 @@
       let h = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--clk-tx2)">
           <span>共 ${all.length} 条时间线${hidden.length ? `（${hidden.length} 条已收起）` : ''}</span>
-          <button class="clk-btn" data-act="refresh-chats">${ico('refresh', 12)}<span>重新扫描聊天</span></button>
+          <div style="display:flex;gap:5px">
+            <button class="clk-btn" data-act="bg-run">${ico('play', 11)}<span>后台推演副线</span></button>
+            <button class="clk-btn" data-act="refresh-chats">${ico('refresh', 12)}<span>扫描聊天</span></button>
+          </div>
         </div>
         <div class="clk-tree" id="clk-tree"><svg class="clk-lanes" id="clk-lanes"></svg>
       `;
@@ -2079,9 +2378,9 @@
             <div class="clk-tgut" style="width:${gw}px"><span class="clk-tdot" data-tdot="${esc(ln.file)}" style="left:${d * GAP + 6}px;background:${esc(ln.color || PALETTE[0])}"></span></div>
             <div class="clk-card${isCur ? ' on' : ''}" style="flex:1;min-width:0;margin-bottom:0;cursor:pointer" data-act="sel-tree" data-line="${esc(ln.file)}">
               <div style="display:flex;align-items:center;gap:6px">
-                ${isMain ? ico('star', 13, '#D49B58') : ''}
+                ${isMain ? ico('star', 13, '#D4A46A') : ''}
                 <b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ln.name)}</b>
-                ${isCur ? `<span style="padding:1px 7px;border-radius:999px;background:var(--clk-ac);color:var(--clk-ac-fg);font-size:11px;font-weight:600">当前</span>` : ''}
+                ${isCur ? `<span style="padding:1px 7px;border-radius:999px;background:var(--clk-ac);color:var(--clk-ac-fg);font-size:11px;font-weight:700">当前</span>` : ''}
               </div>
               <div style="font-size:11.5px;color:var(--clk-tx2);margin-top:3px">人设：${esc(ln.persona || '用户')}${ln.parentKey ? ` · #${ln.forkAt || '?'}楼岔出` : ''} · ${ln.mesCount || 0} 楼</div>
               <div style="font-size:11.5px;color:var(--clk-tx2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ln.lastPreview || ln.file)}</div>
@@ -2103,7 +2402,7 @@
       h += `</div>`;
       if (hidden.length) {
         h += `<div class="clk-card" style="margin-top:10px">
-          <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--clk-tx2)">已收起的线（不会删除任何聊天文件）</div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--clk-tx2)">已收起的线（不会删除任何聊天文件）</div>
           ${hidden.map((ln) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0"><span>${esc(ln.name)}</span><button class="clk-btn" data-act="toggle-hide-line" data-line="${esc(ln.file)}">恢复显示</button></div>`).join('')}
         </div>`;
       }
@@ -2138,42 +2437,46 @@
       });
     },
 
-    /* ---------- Tab 4: 智能保存备份、主题美化、副 API 与多版本兼容自检 ---------- */
+    /* ---------- Tab 4: 智能保存备份、主题自动融合、副 API 与兼容自检 ---------- */
     renderSettingsTab(body) {
       const s = Store.data.settings;
       const snaps = Store.getSnapshots();
       const themes = [
-        ['cream', '奶油手账'], ['crystal', '冰晶琉璃'], ['sakura', '樱雾信笺'],
-        ['moonlit', '星穹暗璃'], ['tavern', '跟随酒馆美化']
+        ['tavern', '自动融合酒馆主题(推荐)'],
+        ['moonlit', '星穹暗璃'],
+        ['cream', '奶油手账'],
+        ['crystal', '冰晶琉璃'],
+        ['sakura', '樱雾信笺']
       ];
       body.innerHTML = `
         <div class="clk-card">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <b>外观与真机性能（防卡顿 / 防冲突）</b>
+            <b>外观与酒馆主题自动融合</b>
             <button class="clk-btn pri" data-act="save-settings">${ico('save', 12)}<span>保存设置</span></button>
           </div>
-          <div style="font-size:12px;color:var(--clk-tx2);margin-bottom:5px">皮肤主题</div>
+          <div style="font-size:12px;color:var(--clk-tx2);margin-bottom:5px">皮肤主题（默认实时吸取你当前酒馆美化的深浅背景与强调色）</div>
           <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">
             ${themes.map(([k, lb]) => `<button class="clk-btn${s.theme === k ? ' pri' : ''}" data-act="set-theme" data-v="${k}">${lb}</button>`).join('')}
           </div>
-          <div style="font-size:12px;color:var(--clk-tx2);margin-bottom:5px">侧边入口形态（嫌球丑可选「微光书签」或极简纯珠）</div>
+          <div style="font-size:12px;color:var(--clk-tx2);margin-bottom:5px">侧边常驻入口形态（点一下开导演台，长按呼出小浮窗）</div>
           <div class="clk-seg" style="margin-bottom:10px">
             <button class="${s.triggerStyle === 'bookmark' ? 'on' : ''}" data-act="set-tstyle" data-v="bookmark">微光立绘书签</button>
             <button class="${s.triggerStyle === 'gem' ? 'on' : ''}" data-act="set-tstyle" data-v="gem">精致纯立绘珠</button>
-            <button class="${s.triggerStyle === 'hidden' ? 'on' : ''}" data-act="set-tstyle" data-v="hidden">隐藏侧边</button>
+            <button class="${s.triggerStyle === 'hidden' ? 'on' : ''}" data-act="set-tstyle" data-v="hidden">仅魔法棒菜单打开</button>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
-            <button class="clk-btn${s.perfMode === 'lite' ? ' pri' : ''}" data-act="toggle-set" data-k="perfMode">${s.perfMode === 'lite' ? '真机省电极速：开' : '真机省电极速：关'}</button>
+            <button class="clk-btn${s.showHud ? ' pri' : ''}" data-act="toggle-set" data-k="showHud">桌面常驻小浮窗：${s.showHud ? '开' : '关'}</button>
             <button class="clk-btn${s.showIsland ? ' pri' : ''}" data-act="toggle-set" data-k="showIsland">顶部灵动胶囊：${s.showIsland ? '开' : '关'}</button>
             <button class="clk-btn${s.showRoadsigns ? ' pri' : ''}" data-act="toggle-set" data-k="showRoadsigns">楼层岔路路牌：${s.showRoadsigns ? '开' : '关'}</button>
             <button class="clk-btn${s.autoSwitchPersona ? ' pri' : ''}" data-act="toggle-set" data-k="autoSwitchPersona">切线自动换人设：${s.autoSwitchPersona ? '开' : '关'}</button>
-            <button class="clk-btn" data-act="reset-pos">重置浮窗位置</button>
+            <button class="clk-btn${s.perfMode === 'lite' ? ' pri' : ''}" data-act="toggle-set" data-k="perfMode">${s.perfMode === 'lite' ? '真机省电极速：开' : '真机省电极速：关'}</button>
+            <button class="clk-btn" data-act="reset-pos">重置浮窗坐标</button>
           </div>
         </div>
 
         <div class="clk-card">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <b>副 API 独立直连（可选，不填也能走主 API）</b>
+            <b>副 API 独立直连（强烈推荐填写，不占主聊天且随时可用）</b>
             <button class="clk-btn pri" data-act="save-subapi">${ico('save', 12)}<span>保存 API</span></button>
           </div>
           <div style="display:flex;flex-direction:column;gap:7px">
@@ -2183,10 +2486,8 @@
               <input class="clk-inp" id="clk-sub-model" placeholder="模型名，如 gpt-4o-mini / deepseek-chat" value="${esc(s.subApi.model || '')}">
               <button class="clk-btn" data-act="fetch-models">拉模型</button>
             </div>
-            ${this.subModels.length ? `<select class="clk-inp" id="clk-model-sel" data-act="pick-model"><option value="">从拉取的模型中选择…</option>${this.subModels.map((m) => `<option value="${esc(m)}"${m === s.subApi.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>` : ''}
-            <div style="display:flex;gap:6px">
-              <button class="clk-btn" style="flex:1" data-act="test-subapi">${ico('spark', 12)}<span>测试副 API 连通性</span></button>
-            </div>
+            ${this.subModels.length ? `<select class="clk-inp" id="clk-model-sel"><option value="">从拉取的模型中选择…</option>${this.subModels.map((m) => `<option value="${esc(m)}"${m === s.subApi.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>` : ''}
+            <button class="clk-btn" data-act="test-subapi">${ico('spark', 12)}<span>测试副 API 连通性</span></button>
           </div>
         </div>
 
@@ -2202,7 +2503,7 @@
             <button class="clk-btn" data-act="import-file">${ico('upload', 12)}<span>导入备份</span></button>
             <button class="clk-btn" data-act="reset-defaults">恢复默认设置</button>
           </div>
-          <div style="font-size:12px;font-weight:600;margin-bottom:5px">历史自动/手动快照（点一下时光回滚）</div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:5px">历史自动/手动快照（点一下时光回滚）</div>
           ${snaps.length ? snaps.map((sn) => `
             <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--clk-bd);font-size:11.5px">
               <div><b>${esc(sn.label)}</b> <span style="color:var(--clk-tx2)">· ${fmtDateShort(sn.ts)} (${sn.count}项)</span></div>
@@ -2217,7 +2518,7 @@
             <button class="clk-btn" data-act="run-diag">${ico('shield', 12)}<span>一键环境自检</span></button>
           </div>
           <div style="font-size:11.5px;color:var(--clk-tx2)">检测当前 SillyDroid / TauriTavern / PC 酒馆的底层接口可用性与热门插件共存状态</div>
-          ${this.diagReport ? `<pre style="margin-top:8px;padding:8px;border-radius:10px;background:var(--clk-bg);font-size:11px;white-space:pre-wrap;line-height:1.5">${esc(this.diagReport)}</pre>` : ''}
+          ${this.diagReport ? `<pre style="margin-top:8px;padding:8px;border-radius:10px;background:var(--clk-bg2);font-size:11px;white-space:pre-wrap;line-height:1.5">${esc(this.diagReport)}</pre>` : ''}
         </div>
 
         <div style="text-align:center;font-size:11.5px;color:var(--clk-tx2);margin-top:6px">
@@ -2226,7 +2527,7 @@
       `;
     },
 
-    /* ---------- 弹窗：AI 捏人设 / 开岔路 / 双投抽卡 ---------- */
+    /* ---------- 弹窗 ---------- */
     openDialog(html, wide) {
       const box = document.getElementById('clk-dlg-box');
       const dlg = document.getElementById('clk-dlg');
@@ -2247,7 +2548,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
           <div>
             <div class="clk-serif" style="font-weight:700;font-size:15px">从第 ${mesId + 1} 楼开启新岔路</div>
-            <div style="font-size:11.5px;color:var(--clk-tx2)">原线完好保留，随时点小浮窗「返回」原位切回</div>
+            <div style="font-size:11.5px;color:var(--clk-tx2)">原线完好保留，随时点小浮窗或胶囊「返回」原位切回</div>
           </div>
           <button class="clk-ibtn" data-act="close-dlg">${ico('x', 15)}</button>
         </div>
@@ -2324,38 +2625,38 @@
     runDiagnostics() {
       const ctx = clkCtx();
       const raw = ctx.raw || {};
+      const trig = document.getElementById('clk-trigger');
+      const trigRect = trig ? trig.getBoundingClientRect() : null;
       const checks = [
         ['SillyTavern.getContext()', !!(window.SillyTavern && window.SillyTavern.getContext)],
         ['ctx.chat 消息数组', Array.isArray(ctx.chat)],
         ['ctx.chatMetadata 元数据', !!ctx.chatMetadata],
-        ['ctx.saveChat / saveMetadata', typeof raw.saveChat === 'function' || typeof window.saveChat === 'function' || typeof raw.saveMetadata === 'function'],
+        ['侧边书签可见与安全坐标', !!(trigRect && trigRect.width > 0 && trigRect.right <= window.innerWidth + 2)],
+        ['左下角魔法棒菜单入口 (#clk-wand-item)', !!document.getElementById('clk-wand-item')],
+        ['扩展设置页入口 (#clk-st-ext-box)', !!document.getElementById('clk-st-ext-box')],
         ['openCharacterChat 切线接口', typeof raw.openCharacterChat === 'function' || typeof window.openCharacterChat === 'function'],
         ['branchChat 原生分支接口', typeof raw.branchChat === 'function' || typeof window.branchChat === 'function'],
-        ['Slash 命令执行器', typeof raw.executeSlashCommandsWithOptions === 'function' || typeof window.executeSlashCommandsWithOptions === 'function' || typeof window.executeSlashCommands === 'function'],
         ['setUserAvatar 切人设接口', typeof raw.setUserAvatar === 'function' || typeof window.setUserAvatar === 'function'],
-        ['主 API 静默生成 (generateRaw/Quiet)', typeof raw.generateRaw === 'function' || typeof window.generateRaw === 'function' || typeof raw.generateQuietPrompt === 'function' || typeof window.generateQuietPrompt === 'function'],
-        ['副 API 独立直连配置', AI.hasSubApi()],
-        ['localStorage 双轨落盘', (() => { try { localStorage.setItem('_clk_t', '1'); localStorage.removeItem('_clk_t'); return true; } catch (_) { return false; } })()]
+        ['主 API 静默生成接口', typeof raw.generateRaw === 'function' || typeof window.generateRaw === 'function' || typeof raw.generateQuietPrompt === 'function' || typeof window.generateQuietPrompt === 'function'],
+        ['副 API 独立直连配置', AI.hasSubApi()]
       ];
       const pluginsDetected = [];
-      if (document.querySelector('[class*="cw-"], #cw_style, link[href*="claude-web"]')) pluginsDetected.push('Claude Web 美化（已启用样式隔离与防穿透）');
+      if (document.querySelector('[class*="cw-"], #cw_style, link[href*="claude-web"]')) pluginsDetected.push('Claude Web 美化（已自动采样色彩并样式隔离）');
       if (window.TavernHelper || window.ST_JS_SLASH_RUNNER) pluginsDetected.push('酒馆助手 JS-Slash-Runner（已避让 .mes_text）');
       if (document.querySelector('#xiaobaix, [id*="xiaobai"]')) pluginsDetected.push('小白X（已避让 .mes_text）');
 
       const lines = [
         `【岔路口 v${PLUGIN_VERSION} 环境兼容自检】`,
-        `视口：${window.innerWidth}x${window.innerHeight} (${window.innerWidth < 960 ? '手机/SillyDroid布局' : 'PC宽屏双栏布局'})`,
-        ...checks.map(([name, ok]) => `${ok ? '[OK]  ' : '[降级] '} ${name}`),
-        `热门插件共存：${pluginsDetected.length ? pluginsDetected.join('；') : '未检测到冲突型美化插件'}`
+        `视口：${window.innerWidth}x${window.innerHeight} · 主题：${Store.data.settings.theme}`,
+        ...checks.map(([name, ok]) => `${ok ? '[OK]  ' : '[提示] '} ${name}`),
+        `热门插件共存：${pluginsDetected.length ? pluginsDetected.join('；') : '标准酒馆环境（已启用动态色彩融合）'}`
       ];
       this.diagReport = lines.join('\n');
       this.renderSheetBody();
       this.toast('环境兼容自检完成', 'shield');
     },
 
-    /* ---------- 统一事件委托（防穿透 + 全部按钮零失灵） ---------- */
     bindEvents() {
-      // 监听聊天区非侵入按钮（岔路 & 路牌跳转）
       document.addEventListener('click', (e) => {
         const fk = e.target.closest('[data-clk-fork]');
         if (fk) {
@@ -2376,6 +2677,13 @@
 
       this.root.addEventListener('click', async (e) => {
         const t = e.target;
+        if (t.closest('#clk-toast') && this._toastAction) {
+          const fn = this._toastAction;
+          this._toastAction = null;
+          document.getElementById('clk-toast').classList.remove('show', 'clickable');
+          fn();
+          return;
+        }
         if (t.id === 'clk-mask') { this.closeSheet(); return; }
         if (t.id === 'clk-dlg') { this.closeDialog(); return; }
 
@@ -2398,13 +2706,20 @@
         else if (act === 'close-dlg') this.closeDialog();
         else if (act === 'close-notify') document.getElementById('clk-notify').classList.remove('open');
         else if (act === 'open-sheet') this.openSheet(actEl.getAttribute('data-tab') || 'graph');
+        else if (act === 'toggle-hud-from-sheet') {
+          Store.data.settings.showHud = !Store.data.settings.showHud;
+          this.hudFold = false;
+          Store.saveNow('开关小浮窗', false);
+          this.refreshAll();
+          this.toast(Store.data.settings.showHud ? '已开启桌面常驻小浮窗' : '已关闭桌面小浮窗（侧边书签仍保留）', 'pip');
+        }
         else if (act === 'hud-fold') { this.hudFold = !this.hudFold; this.renderHud(); }
         else if (act === 'hud-close') {
           Store.data.settings.showHud = false;
           if (Store.data.settings.triggerStyle === 'hidden') Store.data.settings.triggerStyle = 'bookmark';
-          Store.saveNow('收起小浮窗', false);
+          Store.saveNow('关闭小浮窗', false);
           this.refreshAll();
-          this.toast('已收成侧边微光书签', 'git');
+          this.toast('小浮窗已关闭，随时点右侧微光书签打开导演台', 'git');
         }
         else if (act === 'hud-peek') { this.hudPeek = !this.hudPeek; this.renderHud(); }
         else if (act === 'quick-save' || act === 'save-settings') {
@@ -2467,7 +2782,7 @@
           const sys = `你是细腻的互动小说作家。请为角色「${ch.name}」写一段沉浸感极强的开场白（220~380字，第二或第一人称自然衔接，不要输出任何解释或标题）。`;
           const usr = `角色设定摘要：${shortTxt((ch.raw && (ch.raw.description || ch.raw.personality)) || ch.name, 500)}\n玩家人设「${pObj.name}」：${pObj.desc || '与角色有特别交集的人物'}\n融合世界书：\n${wbs.map((w) => `- ${w.title}: ${shortTxt(w.content, 240)}`).join('\n') || '无'}\n补充场景：${scene || '由你自由发挥最有氛围感的相遇场景'}`;
           const res = await AI.ask('story', sys, usr, 900);
-          if (!res.ok) return this.toast('生成失败：' + res.error, 'shield');
+          if (!res.ok) return this.toast(res.error, 'settings', res.needConfig ? () => this.openSheet('settings') : null);
           this.aiGreetResult = res.text;
           this.renderSheetBody();
           this.toast(`开场白已由 ${res.engine} 生成！`, 'spark');
@@ -2508,7 +2823,7 @@
           const sys = '你是细腻的人物心理分析师。请严格按以下 XML 标签输出（不要多余说明）：\n<rel>4字以内关系定性</rel>\n<deg>0到100纯数字心动温度</deg>\n<tension>0到100纯数字拉扯张力</tension>\n<subtext>60字以内角色嘴上没说的内心潜台词</subtext>';
           const usr = `角色：${ch.name}\n玩家马甲：${pn}\n近期对话：\n${recentMsgs || '刚建立的全新人物关系。'}`;
           const res = await AI.ask('analysis', sys, usr, 350);
-          if (!res.ok) return this.toast('剖析失败：' + res.error, 'shield');
+          if (!res.ok) return this.toast(res.error, 'settings', res.needConfig ? () => this.openSheet('settings') : null);
           const b = bucket.bonds[pn] || (bucket.bonds[pn] = { x: 80, y: 64, color: PALETTE[0] });
           b.rel = AI.pickTag(res.text, 'rel') || b.rel || '微妙羁绊';
           const dNum = parseInt(AI.pickTag(res.text, 'deg'), 10);
@@ -2526,11 +2841,29 @@
           const bucket = ch ? Store.getCharBucket(ch.key) : null;
           const b = bucket && bucket.bonds[this.graphSel];
           if (!b) return;
-          const nRel = window.prompt('输入关系标签（如：双向暗恋 / 宿敌共犯）：', b.rel || '');
-          if (nRel !== null && nRel.trim()) {
-            b.rel = nRel.trim().slice(0, 10);
+          this.openDialog(`
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <div class="clk-serif" style="font-weight:700;font-size:15px">修改「${esc(this.graphSel)}」关系标签</div>
+              <button class="clk-ibtn" data-act="close-dlg">${ico('x', 15)}</button>
+            </div>
+            <input class="clk-inp" id="clk-ed-bond-rel" value="${esc(b.rel || '')}" placeholder="如：双向暗恋 / 宿敌共犯">
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button class="clk-btn" style="flex:1" data-act="close-dlg">取消</button>
+              <button class="clk-btn pri" style="flex:1" data-act="do-edit-bond">${ico('save', 12)}<span>保存标签</span></button>
+            </div>
+          `);
+        }
+        else if (act === 'do-edit-bond') {
+          const ch = getCurrentChar();
+          const bucket = ch ? Store.getCharBucket(ch.key) : null;
+          const b = bucket && bucket.bonds[this.graphSel];
+          const val = (document.getElementById('clk-ed-bond-rel')?.value || '').trim();
+          if (b && val) {
+            b.rel = val.slice(0, 12);
             Store.saveNow('修改关系标签', false);
+            this.closeDialog();
             this.renderSheetBody();
+            this.toast('关系标签已保存', 'save');
           }
         }
         else if (act === 'switch-persona-now') {
@@ -2546,7 +2879,7 @@
           const sys = '你是角色扮演人设设计师。请严格按以下 XML 标签输出：\n<name>2-4字人设名</name>\n<rel>4字关系定性</rel>\n<desc>60-120字鲜活人设描述</desc>\n<hook>一句带画面感的开场对手戏台词</hook>';
           const usr = `对面角色「${ch ? ch.name : '角色'}」设定：${shortTxt((ch && ch.raw && (ch.raw.description || ch.raw.personality)) || '', 450)}\n用户灵感词：${idea || '请自由构思最有戏剧张力的反差人设'}`;
           const res = await AI.ask('analysis', sys, usr, 450);
-          if (!res.ok) return this.toast('捏人设失败：' + res.error, 'shield');
+          if (!res.ok) return this.toast(res.error, 'settings', res.needConfig ? () => { this.closeDialog(); this.openSheet('settings'); } : null);
           document.getElementById('clk-fg-name').value = AI.pickTag(res.text, 'name') || '新马甲';
           document.getElementById('clk-fg-rel').value = AI.pickTag(res.text, 'rel') || '微妙张力';
           document.getElementById('clk-fg-desc').value = AI.pickTag(res.text, 'desc') || res.text;
@@ -2614,6 +2947,7 @@
           const out = document.getElementById('clk-fate-out');
           if (!bucket || !txt || !out) return this.toast('请输入要双投测试的台词', 'edit');
           const lA = bucket.lines[aKey], lB = bucket.lines[bKey];
+          if (!lA || !lB) return this.toast('当前角色暂无可用聊天线，请先发一条消息', 'fork');
           out.innerHTML = `<div class="clk-card" style="grid-column:1/-1;text-align:center;color:var(--clk-tx2)">正在并行推演两条世界线的回应…</div>`;
           const runOne = (ln) => AI.ask(
             'story',
@@ -2625,8 +2959,8 @@
           const cardOf = (ln, res, tag) => `
             <div class="clk-card" style="margin:0">
               <div style="font-weight:700;font-size:12.5px">世界线 ${tag} · ${esc(ln.name)}</div>
-              <div style="font-size:11px;color:var(--clk-tx2);margin-bottom:6px">人设：${esc(ln.persona)} · ${res.ok ? res.engine : '失败'}</div>
-              <div style="font-size:12px;line-height:1.55;padding:7px 9px;border-radius:10px;background:var(--clk-bg)">${esc(res.ok ? res.text : res.error)}</div>
+              <div style="font-size:11px;color:var(--clk-tx2);margin-bottom:6px">人设：${esc(ln.persona)} · ${res.ok ? res.engine : '未连接 API'}</div>
+              <div style="font-size:12px;line-height:1.55;padding:7px 9px;border-radius:10px;background:var(--clk-bg2)">${esc(res.ok ? res.text : res.error)}</div>
               <button class="clk-btn pri" style="width:100%;margin-top:8px" data-act="jump-line" data-line="${esc(ln.file)}">切入这条线继续玩</button>
             </div>
           `;
@@ -2664,10 +2998,27 @@
           const lk = actEl.getAttribute('data-line');
           const ln = ch && Store.getCharBucket(ch.key).lines[lk];
           if (!ln) return;
-          const n = window.prompt('给这条线起个新名字：', ln.name);
-          if (n !== null && n.trim()) {
-            ln.name = n.trim().slice(0, 24);
+          this.openDialog(`
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <div class="clk-serif" style="font-weight:700;font-size:15px">给时间线改名</div>
+              <button class="clk-ibtn" data-act="close-dlg">${ico('x', 15)}</button>
+            </div>
+            <input class="clk-inp" id="clk-ed-line-name" value="${esc(ln.name)}" placeholder="输入新名称（最多24字）">
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button class="clk-btn" style="flex:1" data-act="close-dlg">取消</button>
+              <button class="clk-btn pri" style="flex:1" data-act="do-rename-line" data-line="${esc(lk)}">${ico('save', 12)}<span>确认改名</span></button>
+            </div>
+          `);
+        }
+        else if (act === 'do-rename-line') {
+          const ch = getCurrentChar();
+          const lk = actEl.getAttribute('data-line');
+          const ln = ch && Store.getCharBucket(ch.key).lines[lk];
+          const val = (document.getElementById('clk-ed-line-name')?.value || '').trim();
+          if (ln && val) {
+            ln.name = val.slice(0, 24);
             Store.saveNow('改名', false);
+            this.closeDialog();
             this.refreshAll();
             this.toast('已改名并保存', 'save');
           }
@@ -2679,14 +3030,34 @@
           const ln = bucket && bucket.lines[lk];
           if (!ln) return;
           const cands = Object.values(bucket.lines).filter((x) => x.file !== lk && !x.hidden);
-          const listStr = cands.map((x, idx) => `${idx + 1}. ${x.name}`).join('\n');
-          const ans = window.prompt(`输入要挂靠的父线序号（输入 0 设为独立起点）：\n${listStr}`, '1');
-          if (ans === null) return;
-          const idx = parseInt(ans, 10);
-          if (idx === 0) { ln.parentKey = ''; ln.forkAt = null; }
-          else if (cands[idx - 1]) { ln.parentKey = cands[idx - 1].file; }
+          this.openDialog(`
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <div class="clk-serif" style="font-weight:700;font-size:15px">调整「${esc(shortTxt(ln.name, 10))}」的父线</div>
+              <button class="clk-ibtn" data-act="close-dlg">${ico('x', 15)}</button>
+            </div>
+            <select class="clk-inp" id="clk-ed-parent-sel">
+              <option value="">设为独立起点（无父线）</option>
+              ${cands.map((x) => `<option value="${esc(x.file)}"${ln.parentKey === x.file ? ' selected' : ''}>挂靠在「${esc(x.name)}」下</option>`).join('')}
+            </select>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button class="clk-btn" style="flex:1" data-act="close-dlg">取消</button>
+              <button class="clk-btn pri" style="flex:1" data-act="do-attach-parent" data-line="${esc(lk)}">${ico('link', 12)}<span>保存归属</span></button>
+            </div>
+          `);
+        }
+        else if (act === 'do-attach-parent') {
+          const ch = getCurrentChar();
+          const lk = actEl.getAttribute('data-line');
+          const bucket = ch && Store.getCharBucket(ch.key);
+          const ln = bucket && bucket.lines[lk];
+          if (!ln) return;
+          const val = document.getElementById('clk-ed-parent-sel')?.value || '';
+          ln.parentKey = val;
+          if (!val) ln.forkAt = null;
           Store.saveNow('调整分支归属', true);
+          this.closeDialog();
           this.refreshAll();
+          this.toast('分支归属已更新并保存', 'link');
         }
         else if (act === 'toggle-hide-line') {
           const ch = getCurrentChar();
@@ -2714,8 +3085,8 @@
           MesUI.scheduleEnhance();
         }
         else if (act === 'reset-pos') {
-          Store.data.settings.trigPos = { side: 'right', y: 200 };
-          Store.data.settings.hudPos = { x: 16, y: 112 };
+          Store.data.settings.trigPos = { side: 'right', y: 240 };
+          Store.data.settings.hudPos = { x: 14, y: 108 };
           Store.saveNow('重置位置', false);
           this.applyPositions();
           this.toast('浮窗坐标已归位', 'check');
@@ -2802,7 +3173,7 @@
         else if (act === 'reset-defaults') {
           Store.resetDefaults();
           this.refreshAll();
-          this.toast('已恢复默认外观设置（线路与马甲数据已保留）', 'check');
+          this.toast('已恢复默认设置（线路与马甲数据已保留）', 'check');
         }
         else if (act === 'run-diag') {
           this.runDiagnostics();
@@ -2821,7 +3192,7 @@
   };
 
   /* ==========================================================================
-   * 9. 酒馆事件挂载与幂等安全初始化（遵循交底文档第三、九节铁律）
+   * 10. 酒馆事件挂载与幂等安全初始化
    * ========================================================================== */
   function bindTavernEvents() {
     const { eventSource, event_types } = clkCtx();
@@ -2839,8 +3210,8 @@
     safeOn('CHARACTER_MESSAGE_RENDERED', () => MesUI.scheduleEnhance());
     safeOn('USER_MESSAGE_RENDERED', () => MesUI.scheduleEnhance());
     safeOn('MESSAGE_UPDATED', () => MesUI.scheduleEnhance());
+    safeOn('SETTINGS_UPDATED', () => { if (UI.root) ThemeSync.apply(UI.root); });
 
-    // 兜底注入 AI 新捏自定义马甲（仅在用户启用且当前绑定的是自定义马甲时，绝不污染其他情况）
     safeOn('CHAT_COMPLETION_PROMPT_READY', (eventData) => {
       try {
         if (!Store.data.settings.injectCustomPersona) return;
@@ -2867,19 +3238,29 @@
     initDone = true;
     try {
       Store.load();
+      TavernIO.ensureChatMetaUid();
       UI.mount();
       bindTavernEvents();
-      TavernIO.ensureChatMetaUid();
       MesUI.attachObserver();
       MesUI.scheduleEnhance();
-      window.ChalukouPlugin = { version: PLUGIN_VERSION, open: (t) => UI.openSheet(t), save: () => Store.saveNow('API保存', true), diag: () => UI.runDiagnostics() };
+      TavernIO.fetchCharChats(false).then(() => {
+        TavernIO.ensureChatMetaUid();
+        UI.refreshAll();
+        MesUI.scheduleEnhance();
+      }).catch(() => {});
+      window.ChalukouPlugin = {
+        version: PLUGIN_VERSION,
+        open: (t) => UI.openSheet(t),
+        save: () => Store.saveNow('API保存', true),
+        diag: () => UI.runDiagnostics(),
+        syncTheme: () => ThemeSync.apply(UI.root)
+      };
       console.info(`[Chalukou] v${PLUGIN_VERSION} ready.`);
     } catch (e) {
       console.warn('[Chalukou] init error:', e);
     }
   }
 
-  // 交底文档第三节强制初始化模式：APP_READY + 250ms 轮询兜底(3.5s) + 幂等
   try {
     const { eventSource, event_types } = clkCtx();
     if (eventSource && event_types && event_types.APP_READY) {

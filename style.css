@@ -1,35 +1,38 @@
 /* ==========================================================================
- * 岔路口 (Chalukou) v1.0.0 · 严格作用域隔离与 60fps 真机顺滑样式表
- * - 100% 作用域限定于 #clk-root 及极轻量 .clk-mes-* 节点，绝不污染酒馆全局或 Claude Web 美化
- * - 拖拽与动画仅驱动 transform / opacity，真机丝滑模式零滚动重绘开销
+ * 岔路口 (Chalukou) v1.1.0 · 真机全适配、动态酒馆主题融合 & 60fps 零冲突样式表
+ * - 默认 `tavern` 动态采样模式：由 JS 实时解析酒馆当前皮肤/背景/文字/强调色并注入 RGB 变量
+ * - 兼容安卓 WebView 老旧内核：绝不在关键背景色依赖 color-mix(transparent)
+ * - 最高安全层级 (z-index: 2147483000+) 保证不被第三方美化遮盖，且移除了误伤隐身的 yield 陷阱
  * ========================================================================== */
 
 #clk-root {
-  --clk-bg: #F7F4EE;
-  --clk-bg2: #EFEAE0;
-  --clk-card: #FFFFFF;
-  --clk-card-u: #F4ECE1;
-  --clk-surface: rgba(252, 249, 244, 0.96);
-  --clk-surface-hi: rgba(255, 255, 255, 0.98);
-  --clk-tx: #24201D;
-  --clk-tx2: #7A7065;
-  --clk-bd: rgba(60, 45, 30, 0.11);
-  --clk-rim: rgba(255, 255, 255, 0.92);
-  --clk-ac: #C76D55;
-  --clk-ac2: #D49B58;
-  --clk-ac-fg: #FFFDF9;
-  --clk-ac-soft: rgba(199, 109, 85, 0.13);
-  --clk-shadow: 0 12px 32px -6px rgba(38, 28, 18, 0.16), 0 1px 0 rgba(255, 255, 255, 0.88) inset;
-  --clk-shadow-sm: 0 3px 12px -2px rgba(38, 28, 18, 0.08);
+  /* 默认暗色高雅金黑底色（当设为 tavern 模式时，JS 会实时采样酒馆真实颜色覆盖这些变量！） */
+  --clk-bg: #16171d;
+  --clk-bg2: #1f212a;
+  --clk-card: #222530;
+  --clk-card-u: #2c2824;
+  --clk-surface: rgba(24, 26, 34, 0.96);
+  --clk-surface-hi: rgba(30, 33, 43, 0.98);
+  --clk-tx: #eceef4;
+  --clk-tx2: #9ba1b3;
+  --clk-bd: rgba(255, 255, 255, 0.13);
+  --clk-rim: rgba(255, 255, 255, 0.16);
+  --clk-ac: #d4a46a;
+  --clk-ac2: #e2be8c;
+  --clk-ac-fg: #18130c;
+  --clk-ac-soft: rgba(212, 164, 106, 0.18);
+  --clk-shadow: 0 14px 36px -4px rgba(0, 0, 0, 0.58), 0 1px 0 rgba(255, 255, 255, 0.10) inset;
+  --clk-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
   --clk-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
   --clk-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif;
 
   position: fixed;
-  inset: 0;
+  left: 0;
+  top: 0;
   width: 0;
   height: 0;
   overflow: visible;
-  z-index: 2000010;
+  z-index: 2147483000;
   pointer-events: none;
   isolation: isolate;
   font-family: var(--clk-font);
@@ -39,7 +42,27 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 2. 冰晶琉璃 Crystal Frost */
+/* 预设 1. 奶油手账 Cream Editorial */
+#clk-root[data-theme="cream"] {
+  --clk-bg: #F7F4EE;
+  --clk-bg2: #EFEAE0;
+  --clk-card: #FFFFFF;
+  --clk-card-u: #F4ECE1;
+  --clk-surface: rgba(252, 249, 244, 0.96);
+  --clk-surface-hi: rgba(255, 255, 255, 0.98);
+  --clk-tx: #24201D;
+  --clk-tx2: #7A7065;
+  --clk-bd: rgba(60, 45, 30, 0.12);
+  --clk-rim: rgba(255, 255, 255, 0.92);
+  --clk-ac: #C76D55;
+  --clk-ac2: #D49B58;
+  --clk-ac-fg: #FFFDF9;
+  --clk-ac-soft: rgba(199, 109, 85, 0.14);
+  --clk-shadow: 0 12px 32px -6px rgba(38, 28, 18, 0.18), 0 1px 0 rgba(255, 255, 255, 0.88) inset;
+  --clk-shadow-sm: 0 3px 12px -2px rgba(38, 28, 18, 0.08);
+}
+
+/* 预设 2. 冰晶琉璃 Crystal Frost */
 #clk-root[data-theme="crystal"] {
   --clk-bg: #F1F5FC;
   --clk-bg2: #E4ECF8;
@@ -49,16 +72,17 @@
   --clk-surface-hi: rgba(255, 255, 255, 0.98);
   --clk-tx: #1C2333;
   --clk-tx2: #68758E;
-  --clk-bd: rgba(45, 68, 120, 0.11);
+  --clk-bd: rgba(45, 68, 120, 0.12);
   --clk-rim: rgba(255, 255, 255, 0.95);
   --clk-ac: #5372D9;
   --clk-ac2: #7A95EC;
   --clk-ac-fg: #FFFFFF;
-  --clk-ac-soft: rgba(83, 114, 217, 0.13);
-  --clk-shadow: 0 14px 34px -6px rgba(28, 46, 92, 0.16), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+  --clk-ac-soft: rgba(83, 114, 217, 0.14);
+  --clk-shadow: 0 14px 34px -6px rgba(28, 46, 92, 0.18), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+  --clk-shadow-sm: 0 3px 12px -2px rgba(28, 46, 92, 0.08);
 }
 
-/* 3. 樱雾信笺 Sakura Letter */
+/* 预设 3. 樱雾信笺 Sakura Letter */
 #clk-root[data-theme="sakura"] {
   --clk-bg: #FCF5F7;
   --clk-bg2: #F6E9EE;
@@ -68,15 +92,17 @@
   --clk-surface-hi: rgba(255, 253, 254, 0.98);
   --clk-tx: #2E1F26;
   --clk-tx2: #866C78;
-  --clk-bd: rgba(120, 55, 80, 0.11);
+  --clk-bd: rgba(120, 55, 80, 0.12);
   --clk-rim: rgba(255, 255, 255, 0.94);
   --clk-ac: #C86B85;
   --clk-ac2: #DF96A8;
   --clk-ac-fg: #FFFFFF;
-  --clk-ac-soft: rgba(200, 107, 133, 0.13);
+  --clk-ac-soft: rgba(200, 107, 133, 0.14);
+  --clk-shadow: 0 12px 32px -6px rgba(90, 38, 58, 0.16), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
+  --clk-shadow-sm: 0 3px 12px -2px rgba(90, 38, 58, 0.08);
 }
 
-/* 4. 星穹暗璃 Moonlit Glass Dark */
+/* 预设 4. 星穹暗璃 Moonlit Glass Dark */
 #clk-root[data-theme="moonlit"] {
   --clk-bg: #111622;
   --clk-bg2: #181F30;
@@ -86,35 +112,17 @@
   --clk-surface-hi: rgba(25, 32, 49, 0.98);
   --clk-tx: #ECF0FA;
   --clk-tx2: #909CB8;
-  --clk-bd: rgba(255, 255, 255, 0.11);
-  --clk-rim: rgba(255, 255, 255, 0.13);
+  --clk-bd: rgba(255, 255, 255, 0.12);
+  --clk-rim: rgba(255, 255, 255, 0.15);
   --clk-ac: #7A9BFF;
   --clk-ac2: #9EB7FF;
   --clk-ac-fg: #0D1322;
-  --clk-ac-soft: rgba(122, 155, 255, 0.17);
+  --clk-ac-soft: rgba(122, 155, 255, 0.18);
   --clk-shadow: 0 16px 38px -6px rgba(0, 0, 0, 0.58), 0 1px 0 rgba(255, 255, 255, 0.11) inset;
   --clk-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
 }
 
-/* 5. 跟随酒馆原生美化主题 Follow Tavern SmartTheme */
-#clk-root[data-theme="tavern"] {
-  --clk-bg: var(--SmartThemeBlurTintColor, #191b22);
-  --clk-bg2: color-mix(in srgb, var(--SmartThemeBlurTintColor, #191b22) 85%, var(--SmartThemeBodyColor, #e8e8e8));
-  --clk-card: color-mix(in srgb, var(--SmartThemeBlurTintColor, #20232c) 92%, var(--SmartThemeBodyColor, #ffffff));
-  --clk-card-u: color-mix(in srgb, var(--SmartThemeQuoteColor, #7a9bff) 16%, var(--SmartThemeBlurTintColor, #20232c));
-  --clk-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1c1f28) 95%, transparent);
-  --clk-surface-hi: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222631) 97%, transparent);
-  --clk-tx: var(--SmartThemeBodyColor, #ECEEF4);
-  --clk-tx2: color-mix(in srgb, var(--SmartThemeBodyColor, #ECEEF4) 64%, transparent);
-  --clk-bd: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
-  --clk-rim: color-mix(in srgb, var(--SmartThemeBodyColor, #ffffff) 14%, transparent);
-  --clk-ac: var(--SmartThemeQuoteColor, #D48C70);
-  --clk-ac2: var(--SmartThemeEmColor, #E0B079);
-  --clk-ac-fg: #FFFFFF;
-  --clk-ac-soft: color-mix(in srgb, var(--SmartThemeQuoteColor, #D48C70) 18%, transparent);
-}
-
-/* 防御 Claude Web / 酒馆全局样式渗透 */
+/* 防御第三方全局 CSS 渗透 */
 #clk-root *,
 #clk-root *::before,
 #clk-root *::after {
@@ -133,14 +141,19 @@
   min-width: 0;
   text-shadow: none;
   background-image: none;
-  appearance: none;
-  -webkit-appearance: none;
+  box-shadow: none;
 }
 #clk-root button {
   background: transparent;
   border: none;
   padding: 0;
   cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+#clk-root select {
+  appearance: auto;
+  -webkit-appearance: menulist;
 }
 #clk-root img {
   display: block;
@@ -149,11 +162,9 @@
   margin: 0;
 }
 
-/* 当酒馆原生抽屉/弹窗或手机软键盘打开时，浮窗自动柔和退避 */
-#clk-root.clk-yield .clk-trigger,
-#clk-root.clk-yield .clk-hud,
-#clk-root.clk-yield .clk-island,
-#clk-root.clk-yield .clk-notify {
+/* 仅在手机弹出软键盘打字时，温和收起顶部胶囊与大悬浮窗（绝不隐藏侧边书签！） */
+#clk-root.clk-kb-open .clk-hud,
+#clk-root.clk-kb-open .clk-island {
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -170,65 +181,58 @@
 }
 
 /* ==========================================================================
- * 1. 全新设计「微光书签签条 & 立绘琉璃珠」触发器（彻底解决传统悬浮球呆板丑陋问题）
- * - 贴边时自动收成一枚温润半隐的「微光书签签条」，绝不挡阅读视线
- * - 拖离边缘或展开时化作镶嵌真实角色立绘与星芒金环的「琉璃徽章」
- * - 全程仅用 translate3d 硬件加速定位，真机 60/120fps 零布局重排
+ * 1. 永远可见的「侧边微光立绘书签」触发器（右侧/左侧磁吸贴边，醒目描边，绝不消失！）
  * ========================================================================== */
 .clk-trigger {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 2000015;
+  z-index: 2147483010;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
   will-change: transform;
-  contain: layout style;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.18s ease;
 }
 .clk-trigger.clk-hidden {
-  opacity: 0;
-  pointer-events: none;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
-/* 内部视觉壳：贴右缘书签态 / 贴左缘书签态 / 自由琉璃圆章态 */
 .clk-trig-shell {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 42px;
-  padding: 4px 10px 4px 5px;
+  gap: 7px;
+  height: 44px;
+  padding: 4px 11px 4px 5px;
   border-radius: 999px;
   background: var(--clk-surface-hi);
-  border: 1px solid var(--clk-bd);
-  box-shadow: var(--clk-shadow);
+  border: 1.5px solid var(--clk-ac);
+  box-shadow: var(--clk-shadow), 0 0 14px var(--clk-ac-soft);
   color: var(--clk-tx);
-  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15), border-color 0.18s, border-radius 0.2s, padding 0.2s;
+  transition: transform 0.18s ease;
 }
 .clk-trigger:active .clk-trig-shell {
   transform: scale(0.94);
 }
-/* 贴右缘时：右侧平齐如书签夹在书页边，微缩半隐 */
 .clk-trigger.dock-right .clk-trig-shell {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
   border-right: none;
-  padding-right: 9px;
+  padding-right: 10px;
 }
-/* 贴左缘时：左侧平齐如书签 */
 .clk-trigger.dock-left .clk-trig-shell {
   flex-direction: row-reverse;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
   border-left: none;
-  padding-left: 9px;
+  padding-left: 10px;
   padding-right: 5px;
 }
 
 .clk-trig-gem {
-  width: 32px;
-  height: 32px;
+  width: 33px;
+  height: 33px;
   border-radius: 50%;
   padding: 1.5px;
   background: linear-gradient(135deg, var(--clk-ac), var(--clk-ac2));
@@ -259,12 +263,12 @@
   position: absolute;
   right: -2px;
   bottom: -2px;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--clk-card);
-  border: 1px solid var(--clk-bd);
-  color: var(--clk-ac);
+  background: var(--clk-ac);
+  color: var(--clk-ac-fg);
+  border: 1px solid var(--clk-card);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -273,11 +277,11 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-width: 72px;
+  max-width: 76px;
 }
 .clk-trig-name {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -285,17 +289,17 @@
 }
 .clk-trig-sub {
   font-size: 10.5px;
-  color: var(--clk-tx2);
+  color: var(--clk-ac);
   line-height: 1.15;
   white-space: nowrap;
+  font-weight: 600;
 }
-/* 极简纯珠模式下隐藏文字只留精致琉璃立绘珠 */
 .clk-trigger.compact-gem .clk-trig-meta {
   display: none;
 }
 .clk-trigger.compact-gem .clk-trig-shell {
-  padding: 4px;
-  height: 40px;
+  padding: 5px;
+  height: 44px;
 }
 
 /* ==========================================================================
@@ -304,10 +308,10 @@
 .clk-island {
   position: fixed;
   left: 50%;
-  top: 52px;
+  top: 50px;
   transform: translate3d(-50%, 0, 0);
   max-width: min(94vw, 560px);
-  z-index: 2000014;
+  z-index: 2147483008;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -319,30 +323,28 @@
   box-shadow: var(--clk-shadow);
   overflow-x: auto;
   white-space: nowrap;
-  contain: layout style;
-  transition: opacity 0.2s ease, transform 0.22s ease;
+  transition: opacity 0.18s ease, transform 0.2s ease;
 }
 .clk-island::-webkit-scrollbar {
   display: none;
 }
 .clk-island.clk-hidden {
-  opacity: 0;
-  pointer-events: none;
+  opacity: 0 !important;
+  pointer-events: none !important;
   transform: translate3d(-50%, -10px, 0);
 }
 .clk-isl-pill {
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   gap: 5px;
   height: 26px;
   padding: 0 9px 0 5px !important;
   border-radius: 999px !important;
-  background: var(--clk-bg) !important;
+  background: var(--clk-bg2) !important;
   border: 1px solid var(--clk-bd) !important;
-  font-size: 12px;
+  font-size: 12px !important;
   color: var(--clk-tx2) !important;
   flex-shrink: 0;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .clk-isl-pill:hover:not(:disabled) {
   border-color: var(--clk-ac) !important;
@@ -352,27 +354,27 @@
   background: var(--clk-ac) !important;
   border-color: var(--clk-ac) !important;
   color: var(--clk-ac-fg) !important;
-  font-weight: 600;
-}
-.clk-isl-pill:disabled {
-  opacity: 0.35;
-  cursor: default;
+  font-weight: 700;
 }
 .clk-isl-iconbtn {
   width: 26px;
   height: 26px;
   border-radius: 50% !important;
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  background: var(--clk-bg) !important;
+  background: var(--clk-bg2) !important;
   border: 1px solid var(--clk-bd) !important;
-  color: var(--clk-tx2) !important;
+  color: var(--clk-tx) !important;
   flex-shrink: 0;
 }
 .clk-isl-iconbtn:hover:not(:disabled) {
   border-color: var(--clk-ac) !important;
   color: var(--clk-ac) !important;
+}
+.clk-isl-iconbtn:disabled {
+  opacity: 0.32;
+  cursor: default;
 }
 .clk-pulse-dot {
   width: 7px;
@@ -389,10 +391,10 @@
 .clk-notify {
   position: fixed;
   left: 50%;
-  top: 90px;
+  top: 88px;
   transform: translate3d(-50%, -8px, 0);
   width: min(92vw, 390px);
-  z-index: 2000025;
+  z-index: 2147483020;
   pointer-events: none;
   opacity: 0;
   display: flex;
@@ -401,7 +403,7 @@
   padding: 8px 11px;
   border-radius: 16px;
   background: var(--clk-surface-hi);
-  border: 1px solid var(--clk-ac);
+  border: 1.5px solid var(--clk-ac);
   box-shadow: var(--clk-shadow);
   transition: opacity 0.2s ease, transform 0.22s ease;
 }
@@ -412,23 +414,22 @@
 }
 
 /* ==========================================================================
- * 3. 常驻手账小悬浮窗（Mini HUD）
+ * 3. 常驻手账小悬浮窗（Mini HUD，顶部自带「导演台」与「设置」直达按钮！）
  * ========================================================================== */
 .clk-hud {
   position: fixed;
   left: 0;
   top: 0;
-  width: 242px;
-  z-index: 2000020;
+  width: 248px;
+  z-index: 2147483015;
   pointer-events: none;
   opacity: 0;
   background: var(--clk-surface-hi);
-  border: 1px solid var(--clk-bd);
+  border: 1px solid var(--clk-ac);
   border-radius: 20px;
   box-shadow: var(--clk-shadow);
   overflow: hidden;
   will-change: transform, opacity;
-  contain: layout style;
   transition: opacity 0.18s ease, width 0.18s ease;
 }
 .clk-hud.open {
@@ -436,14 +437,15 @@
   pointer-events: auto;
 }
 .clk-hud.folded {
-  width: 196px;
+  width: 204px;
   border-radius: 999px;
 }
 .clk-hud-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
+  gap: 5px;
+  padding: 7px 9px;
+  background: var(--clk-bg2);
   border-bottom: 1px solid var(--clk-bd);
   cursor: grab;
   touch-action: none;
@@ -463,15 +465,15 @@
   width: 24px;
   height: 24px;
   border-radius: 7px !important;
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
   color: var(--clk-tx2) !important;
   flex-shrink: 0;
 }
 .clk-ibtn:hover {
-  background: var(--clk-bg2) !important;
-  color: var(--clk-tx) !important;
+  background: var(--clk-card) !important;
+  color: var(--clk-ac) !important;
 }
 .clk-hud-grid {
   display: grid;
@@ -490,7 +492,6 @@
   border: 1px solid var(--clk-bd) !important;
   font-size: 11.5px !important;
   color: var(--clk-tx) !important;
-  transition: border-color 0.14s, background 0.14s;
 }
 .clk-hud-act:hover:not(:disabled) {
   border-color: var(--clk-ac) !important;
@@ -500,7 +501,7 @@
   background: var(--clk-ac) !important;
   border-color: var(--clk-ac) !important;
   color: var(--clk-ac-fg) !important;
-  font-weight: 600;
+  font-weight: 700;
 }
 .clk-hud-act:disabled {
   opacity: 0.34;
@@ -508,25 +509,20 @@
 }
 
 /* ==========================================================================
- * 4. 全景手账导演台（手机底部抽屉 & 电脑宽屏可拖拽侧窗自适应）
+ * 4. 全景手账导演台（手机底部抽屉 & 电脑宽屏右侧工作台自适应）
  * ========================================================================== */
 .clk-mask {
   position: fixed;
   inset: 0;
-  z-index: 2000050;
-  background: rgba(16, 15, 20, 0.38);
+  z-index: 2147483040;
+  background: rgba(8, 9, 14, 0.52);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.2s ease;
 }
 .clk-mask.open {
   opacity: 1;
   pointer-events: auto;
-}
-/* 非低功耗时仅在静态遮罩上开轻度毛玻璃 */
-#clk-root:not([data-perf="lite"]) .clk-mask.open {
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .clk-sheet {
@@ -534,12 +530,14 @@
   left: 8px;
   right: 8px;
   bottom: 8px;
+  max-width: 460px;
+  margin: 0 auto;
   max-height: 85vh;
   height: 620px;
-  z-index: 2000055;
+  z-index: 2147483045;
   background: var(--clk-bg);
   border: 1px solid var(--clk-bd);
-  border-radius: 26px;
+  border-radius: 24px;
   box-shadow: var(--clk-shadow);
   display: flex;
   flex-direction: column;
@@ -547,21 +545,22 @@
   pointer-events: none;
   opacity: 0;
   transform: translate3d(0, 104%, 0);
-  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.22s ease;
+  transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease;
 }
 .clk-sheet.open {
   opacity: 1;
   pointer-events: auto;
   transform: translate3d(0, 0, 0);
 }
-/* 电脑宽屏自适应为右侧精致悬浮工作台（不挡中间主聊天！） */
-@media (min-width: 960px) {
+@media (min-width: 900px) {
   .clk-sheet {
     left: auto;
     right: 18px;
-    top: 62px;
-    bottom: 22px;
-    width: 410px;
+    top: 58px;
+    bottom: 20px;
+    width: 420px;
+    max-width: none;
+    margin: 0;
     height: auto;
     max-height: none;
     transform: translate3d(24px, 0, 0) scale(0.98);
@@ -571,17 +570,19 @@
   }
   .clk-mask.pc-transparent {
     background: transparent;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
     pointer-events: none !important;
   }
 }
 
 .clk-sh-hd {
-  padding: 12px 15px 10px;
+  padding: 11px 12px 10px;
   background: var(--clk-surface-hi);
   border-bottom: 1px solid var(--clk-bd);
   flex-shrink: 0;
+}
+.clk-sh-hd .clk-btn {
+  padding: 4px 8px !important;
+  font-size: 11.5px !important;
 }
 .clk-seg {
   display: flex;
@@ -589,21 +590,20 @@
   background: var(--clk-bg2);
   border-radius: 12px;
   padding: 3px;
+  border: 1px solid var(--clk-bd);
 }
 .clk-seg button {
   flex: 1;
-  padding: 5px 6px !important;
+  padding: 5px 4px !important;
   border-radius: 9px !important;
   font-size: 12px !important;
   color: var(--clk-tx2) !important;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s;
 }
 .clk-seg button.on {
-  background: var(--clk-card) !important;
-  color: var(--clk-tx) !important;
-  font-weight: 600;
-  box-shadow: var(--clk-shadow-sm);
+  background: var(--clk-ac) !important;
+  color: var(--clk-ac-fg) !important;
+  font-weight: 700;
 }
 .clk-sh-body {
   flex: 1;
@@ -620,7 +620,6 @@
   border-radius: 4px;
 }
 
-/* 通用按钮、胶囊与输入框 */
 .clk-btn {
   display: inline-flex !important;
   align-items: center;
@@ -634,7 +633,6 @@
   font-size: 12px !important;
   white-space: nowrap;
   box-shadow: var(--clk-shadow-sm);
-  transition: border-color 0.15s, transform 0.12s;
 }
 .clk-btn:hover:not(:disabled) {
   border-color: var(--clk-ac) !important;
@@ -644,11 +642,11 @@
   background: var(--clk-ac) !important;
   border-color: var(--clk-ac) !important;
   color: var(--clk-ac-fg) !important;
-  font-weight: 600;
+  font-weight: 700;
 }
 .clk-btn.pri:hover:not(:disabled) {
   color: var(--clk-ac-fg) !important;
-  filter: brightness(1.05);
+  filter: brightness(1.06);
 }
 .clk-btn:disabled {
   opacity: 0.4;
@@ -722,7 +720,7 @@
   padding: 3px;
   background: var(--clk-card);
   border: 2px solid var(--clk-ac);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
 }
 .clk-b-hero-ring img {
   width: 100%;
@@ -738,7 +736,6 @@
   border: 1px solid var(--clk-bd);
   font-size: 12px;
   font-weight: 700;
-  box-shadow: var(--clk-shadow-sm);
 }
 .clk-b-node {
   position: absolute;
@@ -768,7 +765,7 @@
   border-radius: 50%;
   object-fit: cover;
   border: 2px solid var(--clk-card);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.13);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
 }
 .clk-av-txt {
   display: flex;
@@ -813,7 +810,7 @@
   background: var(--clk-ac);
   color: var(--clk-ac-fg);
   border-color: var(--clk-ac);
-  font-weight: 600;
+  font-weight: 700;
 }
 .clk-b-seal {
   position: absolute;
@@ -826,7 +823,6 @@
   color: var(--clk-ac);
   font-size: 11.5px;
   font-weight: 700;
-  box-shadow: var(--clk-shadow-sm);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -846,7 +842,7 @@
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: 12px;
-  background: var(--clk-bg);
+  background: var(--clk-bg2);
   border-left: 3px solid var(--clk-ac);
   font-size: 12px;
   line-height: 1.6;
@@ -864,14 +860,13 @@
   transition: width 0.3s ease;
 }
 
-/* 世界书勾选条 */
 .clk-wb-row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 9px;
   border-radius: 11px;
-  background: var(--clk-bg);
+  background: var(--clk-bg2);
   border: 1px solid var(--clk-bd);
   margin-bottom: 5px;
   cursor: pointer;
@@ -897,7 +892,6 @@
   color: var(--clk-ac-fg);
 }
 
-/* 地铁树 */
 .clk-tree {
   position: relative;
   overflow: hidden;
@@ -929,12 +923,11 @@
   z-index: 2;
 }
 
-/* 弹窗（开岔路 / AI捏人设 / 命运分歧双书页抽卡） */
 .clk-dlg {
   position: fixed;
   inset: 0;
-  z-index: 2000070;
-  background: rgba(16, 15, 20, 0.44);
+  z-index: 2147483060;
+  background: rgba(8, 9, 14, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -982,17 +975,17 @@
   left: 50%;
   top: 56px;
   transform: translate3d(-50%, -10px, 0);
-  z-index: 2000090;
+  z-index: 2147483080;
   pointer-events: none;
   opacity: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: min(92vw, 420px);
-  padding: 7px 14px;
+  gap: 7px;
+  max-width: min(92vw, 430px);
+  padding: 8px 14px;
   border-radius: 999px;
   background: var(--clk-surface-hi);
-  border: 1px solid var(--clk-bd);
+  border: 1px solid var(--clk-ac);
   box-shadow: var(--clk-shadow);
   font-size: 12.5px;
   color: var(--clk-tx);
@@ -1007,10 +1000,12 @@
   opacity: 1;
   transform: translate3d(-50%, 0, 0);
 }
+.clk-toast.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+}
 
-/* ==========================================================================
- * 6. 聊天区非侵入式微件（绝对不碰 .mes_text 内部 DOM，完美兼容酒馆助手/小白X/CW）
- * ========================================================================== */
+/* 聊天区非侵入式按钮与路牌 */
 .clk-mes-fork {
   display: inline-flex;
   align-items: center;
@@ -1019,12 +1014,11 @@
   height: 24px;
   border-radius: 6px;
   cursor: pointer;
-  opacity: 0.72;
-  transition: opacity 0.15s, background 0.15s;
+  opacity: 0.78;
 }
 .clk-mes-fork:hover {
   opacity: 1;
-  background: rgba(199, 109, 85, 0.15);
+  background: rgba(212, 164, 106, 0.18);
 }
 .clk-roadsign {
   margin: 6px 0 2px;
@@ -1036,35 +1030,45 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  background: rgba(199, 109, 85, 0.09);
-  border: 1px dashed rgba(199, 109, 85, 0.36);
+  background: rgba(212, 164, 106, 0.11);
+  border: 1px dashed rgba(212, 164, 106, 0.42);
 }
 .clk-rs-chip {
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   gap: 4px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  padding: 2px 9px !important;
+  margin: 0 !important;
+  width: auto !important;
+  min-height: 0 !important;
+  border-radius: 999px !important;
+  font-family: inherit;
+  font-size: 11.5px !important;
+  line-height: 1.4 !important;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(199, 109, 85, 0.35);
-  color: inherit;
-}
-.clk-rs-chip:hover {
-  background: rgba(199, 109, 85, 0.22);
-}
-.clk-flash-mes {
-  outline: 2px solid #C76D55 !important;
-  outline-offset: 2px;
-  transition: outline-color 0.4s ease;
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(212, 164, 106, 0.16) !important;
+  border: 1px solid rgba(212, 164, 106, 0.48) !important;
+  color: inherit !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #clk-root *,
-  #clk-root *::before,
-  #clk-root *::after {
-    animation: none !important;
-    transition-duration: 0.01ms !important;
-  }
+/* 魔法棒菜单入口项与扩展设置页原生抽屉兼容 */
+#clk-wand-item,
+#clk-wand-settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+#clk-st-ext-box .clk-ext-panel {
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#clk-st-ext-box .clk-ext-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
